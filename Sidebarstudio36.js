@@ -23869,14 +23869,22 @@ html body .options-content {
   }
 
 
-  function parseSidebarVerNum(verVal) {
-    if (typeof verVal === 'number' && !Number.isNaN(verVal)) return verVal;
-    const m = String(verVal || '').replace(/^v/i, '').trim().match(/^(\d+)/);
-    return m ? parseInt(m[1], 10) : 0;
+  function parseSidebarVerNums(verStr) {
+    const clean = String(verStr || '').replace(/^v/i, '').trim();
+    if (!clean) return [0];
+    return clean.split('.').map((n) => parseInt(n, 10) || 0);
   }
 
   function compareSidebarVer(a, b) {
-    return parseSidebarVerNum(a) - parseSidebarVerNum(b);
+    const pa = parseSidebarVerNums(a);
+    const pb = parseSidebarVerNums(b);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const va = pa[i] || 0;
+      const vb = pb[i] || 0;
+      if (va !== vb) return va - vb;
+    }
+    return 0;
   }
 
   function readPinnedCloudFile() {
@@ -23915,10 +23923,7 @@ html body .options-content {
       const name = it && it.name ? String(it.name) : '';
       const m = name.match(/^SidebarStudio(\d+)\.js$/i);
       if (m) {
-        const vNum = parseInt(m[1], 10);
-        if (!Number.isNaN(vNum)) {
-          list.push({ file: name, ver: vNum });
-        }
+        list.push({ file: name, ver: m[1] });
       }
     });
     list.sort((a, b) => compareSidebarVer(b.ver, a.ver));
@@ -23926,7 +23931,6 @@ html body .options-content {
       try {
         const cacheObj = JSON.stringify({ file: list[0].file, ver: list[0].ver, ts: Date.now() });
         win.localStorage.setItem(CLOUD_CACHE_KEY, cacheObj);
-        try { localStorage.setItem(CLOUD_CACHE_KEY, cacheObj); } catch (_) {}
       } catch (_) {}
     }
     return list;
@@ -23956,10 +23960,6 @@ html body .options-content {
       `https://cdn.jsdelivr.net/gh/${CLOUD_OWNER}/${CLOUD_REPO}@${CLOUD_BRANCH}/${filename}`,
       `https://raw.githubusercontent.com/${CLOUD_OWNER}/${CLOUD_REPO}/${CLOUD_BRANCH}/${filename}`,
     ];
-    const lower = String(filename || '').toLowerCase();
-    if (lower && lower !== filename) {
-      urls.push(`https://fastly.jsdelivr.net/gh/${CLOUD_OWNER}/${CLOUD_REPO}@${CLOUD_BRANCH}/${lower}`);
-    }
     for (const u of urls) {
       try {
         const res = await win.fetch(u, { method: 'GET', mode: 'cors', cache: 'no-cache' });
