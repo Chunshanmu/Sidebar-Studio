@@ -10,10 +10,10 @@
     tabId: 'lore',
     label: 'Lore',
     zhLabel: '世界书',
-    version: '1.0',
+    version: '1.1',
     mount(api) {
       const {
-        h, doc, win, ctx, toast, ICONS,
+        h, doc, win, ctx, toast, ICONS, DRAWER_ID,
         showPopup, closePopup, estimateLoreTokens,
         createCustomSelect, startListDragSession,
       } = api;
@@ -1073,11 +1073,15 @@
         loreDropdown.classList.remove('is-open');
       }
     });
-    drawer.addEventListener('click', () => {
+    const hostDrawerEl = api.drawer || (DRAWER_ID && doc.getElementById(DRAWER_ID));
+    const onHostDrawerClick = () => {
       if (loreDropdown.classList.contains('is-open')) {
         loreDropdown.classList.remove('is-open');
       }
-    });
+    };
+    if (hostDrawerEl && typeof hostDrawerEl.addEventListener === 'function') {
+      hostDrawerEl.addEventListener('click', onHostDrawerClick);
+    }
     loreBookWrap.append(loreBookTrigger, loreDropdown);
     loreRow1.append(loreBookWrap);
 
@@ -1297,6 +1301,9 @@
         },
         dispose() {
           closeLoreFullscreenEditor();
+          if (hostDrawerEl && typeof hostDrawerEl.removeEventListener === 'function') {
+            hostDrawerEl.removeEventListener('click', onHostDrawerClick);
+          }
         },
       };
     },
