@@ -14,7 +14,7 @@
     tabId: 'mod_memo',
     label: 'Memo',
     zhLabel: '小剧场备忘',
-    version: '1.3',
+    version: '1.4',
     mount(api) {
       const {
         h, doc, win, ctx, toast, IDB, ICONS, DRAWER_ID, MENU_BARS_ICON, drawer,
@@ -480,9 +480,20 @@
 
 #${FS_OVERLAY_ID} {
   position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
   inset: 0 !important;
-  z-index: 10040 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  min-height: 100vh !important;
+  min-height: 100dvh !important;
+  z-index: 10060 !important;
   background: var(--mfs-bg, #F6F5F1) !important;
+  background-color: var(--mfs-bg, #F6F5F1) !important;
+  opacity: 1 !important;
   color: var(--mfs-ink, #22211E) !important;
   display: flex !important;
   flex-direction: column !important;
@@ -490,6 +501,7 @@
   padding-top: env(safe-area-inset-top, 0px) !important;
   padding-bottom: env(safe-area-inset-bottom, 0px) !important;
   box-sizing: border-box !important;
+  overflow: hidden !important;
 }
 #${FS_OVERLAY_ID} * {
   box-sizing: border-box !important;
@@ -531,9 +543,12 @@
 #${FS_OVERLAY_ID} .usb-mfs-body {
   flex: 1 1 auto !important;
   min-height: 0 !important;
+  height: 100% !important;
   overflow-y: auto !important;
   -webkit-overflow-scrolling: touch !important;
   scrollbar-width: none !important;
+  background: var(--mfs-bg, #F6F5F1) !important;
+  background-color: var(--mfs-bg, #F6F5F1) !important;
   padding: 16px 18px 28px !important;
   display: flex !important;
   flex-direction: column !important;
@@ -651,12 +666,19 @@
         if (old) old.remove();
       }
 
+      function isTransparentColorVal(val) {
+        const s = String(val || '').trim().toLowerCase();
+        if (!s || s === 'transparent' || s === 'none' || s === 'initial' || s === 'inherit') return true;
+        const m = s.match(/^rgba\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*,\s*([\d.]+)\s*\)$/);
+        if (m && parseFloat(m[1]) < 0.85) return true;
+        return false;
+      }
+
       function syncOverlayThemeVars(overlay) {
         if (!overlay || !drawer || typeof win.getComputedStyle !== 'function') return;
         try {
           const cs = win.getComputedStyle(drawer);
           const map = [
-            ['--dlb-bg', '--mfs-bg'],
             ['--dlb-card', '--mfs-card'],
             ['--dlb-surface', '--mfs-surface'],
             ['--dlb-border', '--mfs-border'],
@@ -672,7 +694,25 @@
             const v = cs.getPropertyValue(srcVar);
             if (v && v.trim()) overlay.style.setProperty(dstVar, v.trim());
           });
-        } catch (_) {}
+          const candBgs = [
+            cs.getPropertyValue('--dlb-bg'),
+            cs.backgroundColor,
+            cs.getPropertyValue('--dlb-card'),
+            '#F6F5F1',
+          ];
+          let solidBg = '#F6F5F1';
+          for (const c of candBgs) {
+            if (c && !isTransparentColorVal(c)) {
+              solidBg = String(c).trim();
+              break;
+            }
+          }
+          overlay.style.setProperty('--mfs-bg', solidBg);
+          overlay.style.setProperty('background-color', solidBg, 'important');
+        } catch (_) {
+          overlay.style.setProperty('--mfs-bg', '#F6F5F1');
+          overlay.style.setProperty('background-color', '#F6F5F1', 'important');
+        }
       }
 
       function getCurrentCharName() {
