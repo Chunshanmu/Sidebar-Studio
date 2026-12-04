@@ -14,7 +14,7 @@
     tabId: 'mod_memo',
     label: 'Memo',
     zhLabel: '小剧场备忘',
-    version: '1.2',
+    version: '1.3',
     mount(api) {
       const {
         h, doc, win, ctx, toast, IDB, ICONS, DRAWER_ID, MENU_BARS_ICON, drawer,
@@ -141,10 +141,13 @@
   cursor: pointer !important;
   text-align: left !important;
   font-family: var(--dlb-sans) !important;
-  transition: background-color 0.14s ease !important;
+  -webkit-tap-highlight-color: transparent !important;
+  outline: none !important;
 }
-#${DRAWER_ID} .usb-memo-row-hdr:hover {
-  background: var(--dlb-surface) !important;
+#${DRAWER_ID} .usb-memo-row-hdr:hover,
+#${DRAWER_ID} .usb-memo-row-hdr:active,
+#${DRAWER_ID} .usb-memo-row-hdr:focus {
+  background: transparent !important;
 }
 #${DRAWER_ID} .usb-memo-row-main {
   flex: 1 1 auto !important;
@@ -264,16 +267,47 @@
   color: var(--dlb-ink-muted) !important;
   margin-bottom: 4px !important;
 }
-#${DRAWER_ID} .usb-memo-pill-pick {
+#${DRAWER_ID} .usb-memo-pill-row {
   display: flex !important;
-  flex-wrap: wrap !important;
+  align-items: center !important;
   gap: 5px !important;
-  max-height: 86px !important;
-  overflow-y: auto !important;
+  width: 100% !important;
+}
+#${DRAWER_ID} .usb-memo-pill-pick {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 5px !important;
+  overflow-x: auto !important;
   scrollbar-width: none !important;
 }
 #${DRAWER_ID} .usb-memo-pill-pick::-webkit-scrollbar {
   display: none !important;
+}
+#${DRAWER_ID} .usb-memo-pick-btn {
+  flex: 0 0 auto !important;
+}
+#${DRAWER_ID} .usb-memo-grp-dd {
+  display: none !important;
+  margin-top: 5px !important;
+  border: 1px solid var(--dlb-border-strong) !important;
+  border-radius: 9px !important;
+  background: var(--dlb-card) !important;
+  padding: 6px !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  max-height: 156px !important;
+  overflow-y: auto !important;
+  scrollbar-width: none !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08) !important;
+}
+#${DRAWER_ID} .usb-memo-grp-dd::-webkit-scrollbar {
+  display: none !important;
+}
+#${DRAWER_ID} .usb-memo-grp-dd.is-open {
+  display: flex !important;
 }
 #${DRAWER_ID} .usb-memo-pick-btn {
   border: 1px solid var(--dlb-border) !important;
@@ -1074,8 +1108,7 @@
           subLine.append(h('span', '', fmtDateShort(it.updatedAt)));
 
           mainCol.append(topLine, subLine);
-          const chev = h('span', 'usb-memo-chev', '▾');
-          hdrBtn.append(mainCol, chev);
+          hdrBtn.append(mainCol);
 
           hdrBtn.addEventListener('click', () => {
             if (MSTATE.openIds.has(it.id)) MSTATE.openIds.delete(it.id);
@@ -1155,10 +1188,7 @@
         trigLabel.style.overflow = 'hidden';
         trigLabel.style.textOverflow = 'ellipsis';
         trigLabel.style.whiteSpace = 'nowrap';
-        const trigCaret = h('span', '', '▾');
-        trigCaret.style.fontSize = '11px';
-        trigCaret.style.color = 'var(--dlb-ink-muted)';
-        trigger.append(trigLabel, trigCaret);
+        trigger.append(trigLabel);
 
         const dd = h('div', 'usb-memo-char-dd');
         const sIn = h('input', 'dlb-input');
@@ -1223,7 +1253,6 @@
           dd.classList.toggle('is-open', isOpen);
           if (isOpen) {
             renderOptions();
-            win.setTimeout(() => { try { sIn.focus(); } catch (_) {} }, 20);
           }
         });
         sIn.addEventListener('input', () => {
@@ -1259,7 +1288,7 @@
           barRight.textContent = '';
           body.textContent = '';
 
-          const backBtn = h('button', 'usb-mfs-link', '← 返回');
+          const backBtn = h('button', 'usb-mfs-link', '返回');
           backBtn.type = 'button';
           backBtn.addEventListener('click', closeFullscreenOverlay);
           bar.append(backBtn, barRight);
@@ -1368,25 +1397,52 @@
 
         const grpBox = h('div');
         grpBox.append(h('div', 'usb-memo-field-lbl', '分类'));
+        const grpRowPop = h('div', 'usb-memo-pill-row');
+        const grpPopMenuBtn = h('button', 'usb-hscroll-menu-btn');
+        grpPopMenuBtn.type = 'button';
+        grpPopMenuBtn.title = '展开全部分类';
+        grpPopMenuBtn.innerHTML = MENU_BARS_ICON || '≡';
         const grpPick = h('div', 'usb-memo-pill-pick');
+        const grpDd = h('div', 'usb-memo-grp-dd');
+        let grpDdOpen = false;
         let chosenGroup = isEdit
           ? existing.group
           : (MSTATE.groupFilter !== 'ALL' ? MSTATE.groupFilter : (MSTATE.groups[0] || DEFAULT_GROUPS[0]));
 
         const renderGrpPick = () => {
           grpPick.textContent = '';
+          grpDd.textContent = '';
           MSTATE.groups.forEach((g) => {
             const b = h('button', 'usb-memo-pick-btn' + (chosenGroup === g ? ' is-active' : ''), g);
             b.type = 'button';
             b.addEventListener('click', () => {
               chosenGroup = g;
+              grpDdOpen = false;
+              grpDd.classList.remove('is-open');
               renderGrpPick();
             });
             grpPick.append(b);
+
+            const opt = h('button', 'usb-memo-char-opt' + (chosenGroup === g ? ' is-active' : ''), g);
+            opt.type = 'button';
+            opt.addEventListener('click', (e) => {
+              e.stopPropagation();
+              chosenGroup = g;
+              grpDdOpen = false;
+              grpDd.classList.remove('is-open');
+              renderGrpPick();
+            });
+            grpDd.append(opt);
           });
         };
+        grpPopMenuBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          grpDdOpen = !grpDdOpen;
+          grpDd.classList.toggle('is-open', grpDdOpen);
+        });
         renderGrpPick();
-        grpBox.append(grpPick);
+        grpRowPop.append(grpPopMenuBtn, grpPick);
+        grpBox.append(grpRowPop, grpDd);
 
         const defaultChar = isEdit
           ? existing.charName
