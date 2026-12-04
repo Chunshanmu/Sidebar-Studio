@@ -10,7 +10,7 @@
     tabId: 'persona',
     label: 'Persona',
     zhLabel: '用户人设',
-    version: '1.0',
+    version: '1.1',
     mount(api) {
       const {
         h, doc, win, ctx, toast, IDB, ICONS, MENU_BARS_ICON,
@@ -20,6 +20,7 @@
       } = api;
 
       let disposed = false;
+      let lastRenderSig = '';
       const M_STATE = {
         personaSearch: '',
         personaGroupFilter: 'ALL',
@@ -739,13 +740,26 @@
     showPopup([titleEl, addRow, listWrap, btnRow]);
   }
 
-  function renderPersonaPage() {
+  function renderPersonaPage(force = false) {
     if (!M_UI.personaList || !M_UI.personaGroupStrip) return;
     const { items } = readNativePersonas();
 
     const boundCnt = items.filter((x) => x.isBound).length;
     const ungroupedCnt = items.filter((x) => !x.group).length;
     const customGroups = (M_STATE.personaGroupsData.groups || []).slice();
+    const curLayoutSig = M_STATE.personaLayout === 'grid' ? 'grid' : 'list';
+    const nextRenderSig = [
+      curLayoutSig,
+      String(M_STATE.personaSearch || ''),
+      String(M_STATE.personaGroupFilter || 'ALL'),
+      String(M_STATE.personaExpandedId || ''),
+      customGroups.join('|'),
+      items.map((it) => `${it.avatarId}\x1f${it.name}\x1f${it.title}\x1f${(it.desc || '').length}\x1f${it.isCurrent?1:0}${it.isDefault?1:0}${it.isCharLocked?1:0}${it.isChatLocked?1:0}\x1f${it.group}\x1f${personaAvatarBust.get(it.avatarId)||0}`).join('\x1e'),
+    ].join('\x1d');
+    if (!force && M_UI.personaList.childElementCount > 0 && nextRenderSig === lastRenderSig) {
+      return;
+    }
+    lastRenderSig = nextRenderSig;
 
     const validFilterKeys = new Set(['ALL', '__bound__', '__ungrouped__', ...customGroups]);
     if (!validFilterKeys.has(M_STATE.personaGroupFilter)) M_STATE.personaGroupFilter = 'ALL';
@@ -942,14 +956,19 @@
       const row = h('div', 'usb-ps-row');
       const av = h('div', 'usb-ps-av');
       const avInner = h('div', 'usb-ps-av-inner');
-      avInner.innerHTML = DEFAULT_PERSONA_AVATAR_SVG;
-      if (it.avatarId && !failedPersonaAvatars.has(it.avatarId)) {
+      const canShowImg = Boolean(it.avatarId && !failedPersonaAvatars.has(it.avatarId));
+      const alreadyLoaded = canShowImg && loadedPersonaAvatars.has(it.avatarId) && !personaAvatarBust.has(it.avatarId);
+      if (!alreadyLoaded) {
+        avInner.innerHTML = DEFAULT_PERSONA_AVATAR_SVG;
+      }
+      if (canShowImg) {
         const resolvedUrl = getPersonaThumbUrl(it);
-        const alreadyLoaded = loadedPersonaAvatars.has(it.avatarId) && !personaAvatarBust.has(it.avatarId);
         const img = h('img');
         img.alt = it.name;
-        img.loading = 'lazy';
-        if (alreadyLoaded) {
+        img.decoding = 'sync';
+        if (!alreadyLoaded) {
+          img.loading = 'lazy';
+        } else {
           img.style.transition = 'none';
           img.classList.add('is-loaded');
         }
@@ -962,6 +981,9 @@
             failedPersonaAvatars.add(it.avatarId);
             loadedPersonaAvatars.delete(it.avatarId);
             img.remove();
+            if (!avInner.querySelector('.usb-ps-av-placeholder')) {
+              avInner.innerHTML = DEFAULT_PERSONA_AVATAR_SVG;
+            }
             return;
           }
           img.dataset.fb = '1';
@@ -969,6 +991,11 @@
           img.src = bust ? `${it.fallbackThumb}?t=${bust}` : it.fallbackThumb;
         };
         img.src = resolvedUrl;
+        if (img.complete && img.naturalWidth > 0) {
+          loadedPersonaAvatars.set(it.avatarId, img.currentSrc || img.src);
+          img.style.transition = 'none';
+          img.classList.add('is-loaded');
+        }
         avInner.append(img);
       }
       av.append(avInner);
@@ -1096,13 +1123,15 @@
       return {
         pane: panePersona,
         onShow() {
-          renderPersonaPage();
+          renderPersonaPage(false);
         },
         onRefresh() {
-          renderPersonaPage();
+          lastRenderSig = '';
+          renderPersonaPage(true);
           toast('已刷新用户人设列表', 'info');
         },
         onClear() {
+          lastRenderSig = '';
           if (M_UI.personaList) M_UI.personaList.textContent = '';
           if (M_UI.personaGroupStrip) M_UI.personaGroupStrip.textContent = '';
         },
