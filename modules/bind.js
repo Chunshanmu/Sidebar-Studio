@@ -10,7 +10,7 @@
     tabId: 'bind',
     label: 'Bind',
     zhLabel: '美化绑定',
-    version: '1.0',
+    version: '1.1',
     mount(api) {
       const {
         h, doc, toast, ICONS, MENU_BARS_ICON, VERSION, drawer,
@@ -347,10 +347,15 @@
 
       function renderBindPage() {
         if (!bindList || !bindThemeTriggerLabel) return;
-        const tb = normalizeThemeBindings(getThemeBindings());
+        const rawTb = getThemeBindings();
+        const tb = normalizeThemeBindings(rawTb);
         const catalog = readGlobalScriptCatalog({ includeSelf: false });
         pruneStaleThemeBindings(tb, catalog);
-        getThemeBindings() = tb;
+        if (rawTb && typeof rawTb === 'object') {
+          rawTb.autoSync = tb.autoSync;
+          rawTb.disableOnUnbound = tb.disableOnUnbound;
+          rawTb.map = tb.map;
+        }
 
         const curTheme = getRawCurrentThemeName();
         const installedThemes = getInstalledThemeNames();
