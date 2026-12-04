@@ -10,7 +10,7 @@
     tabId: 'lore',
     label: 'Lore',
     zhLabel: '世界书',
-    version: '1.1',
+    version: '1.2',
     mount(api) {
       const {
         h, doc, win, ctx, toast, ICONS, DRAWER_ID,
@@ -33,13 +33,70 @@
       };
       const M_UI = {};
 
+  const LORE_POSITIONS = [
+    { value: 'before_character_definition', label: '角色定义之前' },
+    { value: 'after_character_definition', label: '角色定义之后' },
+    { value: 'before_example_messages', label: '示例消息之前 (↑EM)' },
+    { value: 'after_example_messages', label: '示例消息之后 (↓EM)' },
+    { value: 'before_author_note', label: '作者注释之前' },
+    { value: 'after_author_note', label: '作者注释之后' },
+    { value: 'at_depth_as_system', label: '@D [系统]指定深度' },
+    { value: 'at_depth_as_user', label: '@D [用户]指定深度' },
+    { value: 'at_depth_as_assistant', label: '@D [AI]指定深度' },
+    { value: 'outlet', label: 'Outlet' },
+  ];
+  const LORE_STRATEGIES = [
+    { value: 'constant', label: '常驻 (Constant)' },
+    { value: 'selective', label: '条件激活 (Selective)' },
+    { value: 'vectorized', label: '向量化 (Vectorized)' },
+  ];
+
+  const calcLoreTokens = typeof estimateLoreTokens === 'function'
+    ? estimateLoreTokens
+    : function fallbackEstimateLoreTokens(text) {
+        if (!text) return 0;
+        const str = String(text);
+        if (!str.trim()) return 0;
+        let cjk = 0;
+        for (const ch of str) {
+          const code = ch.charCodeAt(0);
+          if ((code >= 0x4E00 && code <= 0x9FFF) || (code >= 0x3400 && code <= 0x4DBF)) cjk++;
+        }
+        const rest = Math.ceil((str.length - cjk) / 3.8);
+        return Math.max(1, Math.round(cjk * 1.15) + rest);
+      };
+
+  function resolveLoreApi(fnName) {
+    if (api && typeof api.hasScriptApi === 'function' && typeof api.callScriptApi === 'function') {
+      try {
+        if (api.hasScriptApi(fnName)) return (...args) => api.callScriptApi(fnName, ...args);
+      } catch (_) {}
+    }
+    if (typeof window[fnName] === 'function') return window[fnName].bind(window);
+    if (window.TavernHelper && typeof window.TavernHelper[fnName] === 'function') {
+      return window.TavernHelper[fnName].bind(window.TavernHelper);
+    }
+    if (win && win.TavernHelper && typeof win.TavernHelper[fnName] === 'function') {
+      return win.TavernHelper[fnName].bind(win.TavernHelper);
+    }
+    if (win && typeof win[fnName] === 'function') return win[fnName].bind(win);
+    try {
+      if (window.parent && window.parent.TavernHelper && typeof window.parent.TavernHelper[fnName] === 'function') {
+        return window.parent.TavernHelper[fnName].bind(window.parent.TavernHelper);
+      }
+      if (window.parent && typeof window.parent[fnName] === 'function') {
+        return window.parent[fnName].bind(window.parent);
+      }
+    } catch (_) {}
+    return null;
+  }
   function callLoreApi(fnName, ...args) {
-    if (typeof window[fnName] === 'function') return window[fnName](...args);
-    if (typeof win[fnName] === 'function') return win[fnName](...args);
+    const fn = resolveLoreApi(fnName);
+    if (fn) return fn(...args);
     throw new Error(`未找到酒馆助手世界书 API: ${fnName}`);
   }
   function hasLoreApi(fnName) {
-    return typeof window[fnName] === 'function' || typeof win[fnName] === 'function';
+    return Boolean(resolveLoreApi(fnName));
   }
   function isLoreDepthPos(v) {
     return v === 'at_depth_as_system' || v === 'at_depth_as_user' || v === 'at_depth_as_assistant' || v === 'at_depth';
@@ -71,7 +128,8 @@
     };
     try {
       if (hasLoreApi('getGlobalWorldbookNames')) {
-        (callLoreApi('getGlobalWorldbookNames') || []).forEach(add);
+        const list = callLoreApi('getGlobalWorldbookNames');
+        if (Array.isArray(list)) list.forEach(add);
       }
     } catch (_) {}
     try {
@@ -428,13 +486,17 @@
       return;
     }
     try {
-      const names = callLoreApi('getWorldbookNames') || [];
+      const rawNames = await callLoreApi('getWorldbookNames');
+      const names = Array.isArray(rawNames) ? rawNames : [];
       const globalSet = new Set();
       const charSet = new Set();
       let primaryCharBook = '';
-      try { (callLoreApi('getGlobalWorldbookNames') || []).forEach((g) => globalSet.add(g)); } catch (_) {}
       try {
-        const cb = callLoreApi('getCharWorldbookNames', 'current');
+        const gNames = await callLoreApi('getGlobalWorldbookNames');
+        if (Array.isArray(gNames)) gNames.forEach((g) => globalSet.add(g));
+      } catch (_) {}
+      try {
+        const cb = await callLoreApi('getCharWorldbookNames', 'current');
         if (cb) {
           if (cb.primary) { primaryCharBook = cb.primary; charSet.add(cb.primary); }
           (cb.additional || []).forEach((a) => charSet.add(a));
@@ -536,7 +598,7 @@
 
     const head = h('div', 'dlb-fs-head');
     head.append(h('div', 'dlb-fs-title', `${entry.name || '未命名条目'} · 正文全屏编辑`));
-    const tok = h('span', 'dlb-fs-tok', `${estimateLoreTokens(entry.content || '')} Tokens`);
+    const tok = h('span', 'dlb-fs-tok', `${calcLoreTokens(entry.content || '')} Tokens`);
     head.append(tok);
 
     const ta = h('textarea', 'dlb-fs-ta');
@@ -548,7 +610,7 @@
     });
     ta.addEventListener('input', () => {
       entry.content = ta.value;
-      tok.textContent = `${estimateLoreTokens(entry.content)} Tokens`;
+      tok.textContent = `${calcLoreTokens(entry.content)} Tokens`;
       M_STATE.loreDirty = true;
       syncLoreStatusBar();
       if (typeof onSync === 'function') onSync(entry.content);
@@ -948,7 +1010,7 @@
 
       const fCont = h('div', 'dlb-lore-field');
       const contLbl = h('div', 'dlb-lore-lbl');
-      const tokSpan = h('span', null, `正文 · ${estimateLoreTokens(entry.content || '')} Tokens`);
+      const tokSpan = h('span', null, `正文 · ${calcLoreTokens(entry.content || '')} Tokens`);
       const fsBtn = h('button', 'dlb-text-rst');
       fsBtn.type = 'button';
       fsBtn.innerHTML = `${ICONS.expand} 全屏`;
@@ -960,14 +1022,14 @@
       contTa.addEventListener('keydown', (e) => e.stopPropagation());
       contTa.addEventListener('input', () => {
         entry.content = contTa.value;
-        tokSpan.textContent = `正文 · ${estimateLoreTokens(entry.content)} Tokens`;
+        tokSpan.textContent = `正文 · ${calcLoreTokens(entry.content)} Tokens`;
         M_STATE.loreDirty = true;
         syncLoreStatusBar();
       });
       fsBtn.addEventListener('click', () => {
         openLoreFullscreenEditor(entry, (newVal) => {
           contTa.value = newVal;
-          tokSpan.textContent = `正文 · ${estimateLoreTokens(newVal)} Tokens`;
+          tokSpan.textContent = `正文 · ${calcLoreTokens(newVal)} Tokens`;
         });
       });
       let snipEl = null;
@@ -1019,23 +1081,6 @@
       }
     }
   }
-
-  const PART_HINTS = [
-    { pattern: /--(?:背景|bg|drawer-bg)/i, label: '背景 / 抽屉贴图' },
-    { pattern: /--(?:顶栏|top-bar)/i, label: '顶栏装饰贴图' },
-    { pattern: /--(?:底栏|send_form)/i, label: '底栏装饰贴图' },
-    { pattern: /--(?:精选|圆图|列表头像|名片|头像|avatar|frame)/i, label: '头像 / 边框装饰图' },
-    { pattern: /--(?:图片|wordart|mini-img|banner|shadow|pic-)/i, label: '卡片装饰插图' },
-    { pattern: /--ai-cover-photo/i, label: 'AI 帖子封面插图' },
-    { pattern: /--user-cover-photo/i, label: '用户帖子封面插图' },
-    { pattern: /#sheld|--bg-image/i, label: '全局背景插图' },
-    { pattern: /#top-settings-holder|#top-bar/i, label: '顶部浏览器栏贴图' },
-    { pattern: /#send_form|#form_sheld/i, label: '底部输入栏贴图' },
-    { pattern: /\.mes::before/i, label: '消息卡片顶部贴图' },
-    { pattern: /\.mes::after/i, label: '消息卡片封面/底部贴图' },
-    { pattern: /\.avatar|#avatar_div/i, label: '头像框装饰图' },
-    { pattern: /\.mes\b/i, label: '消息卡片背景图' },
-  ];
 
 
       // Build pane DOM
