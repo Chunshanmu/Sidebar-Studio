@@ -10,7 +10,7 @@
     tabId: 'friends',
     label: 'Friends',
     zhLabel: '好友列表',
-    version: '1.0',
+    version: '1.1',
     mount(api) {
       const {
         h, doc, win, ctx, toast, ICONS, MENU_BARS_ICON,
@@ -390,8 +390,8 @@
     const chars = c && Array.isArray(c.characters) ? c.characters : [];
     const groups = c && Array.isArray(c.groups) ? c.groups : [];
     const fSig = `${chars.length}|${groups.length}|${c?.characterId ?? ''}|${c?.groupId ?? ''}|${M_STATE.friendTagId}|${M_STATE.friendFilter}|${M_STATE.friendLayout}`;
-    if (!force && M_UI.friendList.childNodes.length > 0 && TAB_RENDER_SIG.get('friends') === fSig) return;
-    TAB_RENDER_SIG.set('friends', fSig);
+    if (!force && M_UI.friendList.childNodes.length > 0 && lastFriendsSig === fSig) return;
+    lastFriendsSig = fSig;
     const { tags, tagMap } = getTagsAndMap();
 
     const tagNameById = new Map();
