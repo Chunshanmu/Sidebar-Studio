@@ -14,11 +14,12 @@
     tabId: 'mod_memo',
     label: 'Memo',
     zhLabel: '小剧场备忘',
-    version: '1.1',
+    version: '1.2',
     mount(api) {
       const {
-        h, doc, win, ctx, toast, IDB, ICONS, DRAWER_ID,
+        h, doc, win, ctx, toast, IDB, ICONS, DRAWER_ID, MENU_BARS_ICON, drawer,
         showPopup, closePopup, downloadJsonFile, registerStyle,
+        closeAllStripPopovers, toggleStripPopover, populateStripPopover, registerStripPopover,
         isTabActive: hostIsTabActive,
       } = api;
 
@@ -57,12 +58,12 @@
 #${DRAWER_ID} .usb-memo-ghost-acts {
   display: inline-flex !important;
   align-items: center !important;
-  gap: 10px !important;
+  gap: 11px !important;
 }
 #${DRAWER_ID} .usb-memo-ghost-link {
   border: none !important;
   background: transparent !important;
-  padding: 2px 2px !important;
+  padding: 2px 1px !important;
   font-size: 11px !important;
   font-weight: 600 !important;
   color: var(--dlb-ink-sub) !important;
@@ -75,27 +76,25 @@
 #${DRAWER_ID} .usb-memo-filters {
   display: flex !important;
   flex-direction: column !important;
-  gap: 5px !important;
-  padding-top: 6px !important;
+  gap: 6px !important;
+  padding-top: 7px !important;
   border-top: 1px solid var(--dlb-divider) !important;
 }
-#${DRAWER_ID} .usb-memo-strip {
-  display: flex !important;
-  align-items: center !important;
-  gap: 5px !important;
-  overflow-x: auto !important;
+#${DRAWER_ID} .usb-memo-filters .usb-strip-popover {
+  max-height: 188px !important;
+  overflow-y: auto !important;
   scrollbar-width: none !important;
 }
-#${DRAWER_ID} .usb-memo-strip::-webkit-scrollbar {
+#${DRAWER_ID} .usb-memo-filters .usb-strip-popover::-webkit-scrollbar {
   display: none !important;
 }
 #${DRAWER_ID} .usb-memo-chip {
   flex: 0 0 auto !important;
   border: 1px solid transparent !important;
-  background: var(--dlb-surface) !important;
-  color: var(--dlb-ink-sub) !important;
+  background: transparent !important;
+  color: var(--dlb-ink-muted) !important;
   border-radius: 7px !important;
-  padding: 3px 9px !important;
+  padding: 3px 8px !important;
   font-size: 11px !important;
   font-weight: 500 !important;
   cursor: pointer !important;
@@ -103,15 +102,14 @@
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease !important;
 }
 #${DRAWER_ID} .usb-memo-chip:hover {
-  background: var(--dlb-surface-hover) !important;
+  background: var(--dlb-surface) !important;
   color: var(--dlb-ink) !important;
 }
 #${DRAWER_ID} .usb-memo-chip.is-active {
-  background: var(--dlb-card) !important;
-  border-color: var(--dlb-border-strong) !important;
+  background: var(--dlb-surface) !important;
+  border-color: var(--dlb-border) !important;
   color: var(--dlb-ink) !important;
   font-weight: 700 !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
 }
 
 #${DRAWER_ID} .usb-memo-list {
@@ -124,22 +122,18 @@
   border: 1px solid var(--dlb-border) !important;
   border-radius: 10px !important;
   overflow: hidden !important;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+  transition: border-color 0.15s ease !important;
   content-visibility: auto !important;
-  contain-intrinsic-size: auto 62px !important;
+  contain-intrinsic-size: auto 60px !important;
 }
 #${DRAWER_ID} .usb-memo-item.is-open {
   border-color: var(--dlb-border-strong) !important;
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.04) !important;
-}
-#${DRAWER_ID} .usb-memo-item.is-pinned {
-  border-left: 3px solid var(--dlb-accent) !important;
 }
 #${DRAWER_ID} .usb-memo-row-hdr {
   width: 100% !important;
   border: none !important;
   background: transparent !important;
-  padding: 9px 11px !important;
+  padding: 10px 11px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
@@ -169,26 +163,25 @@
   flex-shrink: 0 !important;
   font-size: 10px !important;
   font-weight: 600 !important;
-  line-height: 16px !important;
+  line-height: 17px !important;
   padding: 0 6px !important;
   border-radius: 5px !important;
   background: var(--dlb-surface) !important;
   color: var(--dlb-ink-sub) !important;
-  border: 1px solid var(--dlb-border) !important;
 }
 #${DRAWER_ID} .usb-memo-pin-dot {
   flex-shrink: 0 !important;
   font-size: 9.5px !important;
-  font-weight: 700 !important;
-  line-height: 16px !important;
+  font-weight: 600 !important;
+  line-height: 17px !important;
   padding: 0 5px !important;
-  border-radius: 4px !important;
+  border-radius: 5px !important;
   background: var(--dlb-accent-soft) !important;
   color: var(--dlb-accent) !important;
 }
 #${DRAWER_ID} .usb-memo-title {
   font-size: 12.5px !important;
-  font-weight: 650 !important;
+  font-weight: 600 !important;
   color: var(--dlb-ink) !important;
   white-space: nowrap !important;
   overflow: hidden !important;
@@ -198,7 +191,7 @@
 #${DRAWER_ID} .usb-memo-row-sub {
   display: flex !important;
   align-items: center !important;
-  gap: 8px !important;
+  gap: 7px !important;
   font-size: 10.5px !important;
   color: var(--dlb-ink-muted) !important;
 }
@@ -231,20 +224,23 @@
   display: flex !important;
 }
 #${DRAWER_ID} .usb-memo-scroll-text {
-  margin-top: 8px !important;
-  max-height: 185px !important;
+  margin-top: 6px !important;
+  max-height: 190px !important;
   overflow-y: auto !important;
   overflow-x: hidden !important;
   -webkit-overflow-scrolling: touch !important;
-  background: var(--dlb-surface) !important;
-  border: 1px solid var(--dlb-border) !important;
-  border-radius: 8px !important;
-  padding: 9px 10px !important;
-  font-size: 12px !important;
-  line-height: 1.62 !important;
+  scrollbar-width: none !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 4px 2px 2px !important;
+  font-size: 12.5px !important;
+  line-height: 1.68 !important;
   color: var(--dlb-ink) !important;
   white-space: pre-wrap !important;
   word-break: break-word !important;
+}
+#${DRAWER_ID} .usb-memo-scroll-text::-webkit-scrollbar {
+  display: none !important;
 }
 #${DRAWER_ID} .usb-memo-acts {
   display: flex !important;
@@ -252,6 +248,8 @@
   justify-content: flex-end !important;
   gap: 5px !important;
   flex-wrap: wrap !important;
+  padding-top: 6px !important;
+  border-top: 1px solid var(--dlb-divider) !important;
 }
 
 #${DRAWER_ID} .usb-memo-form {
@@ -264,16 +262,22 @@
   font-size: 10.5px !important;
   font-weight: 600 !important;
   color: var(--dlb-ink-muted) !important;
-  margin-bottom: 3px !important;
+  margin-bottom: 4px !important;
 }
 #${DRAWER_ID} .usb-memo-pill-pick {
   display: flex !important;
   flex-wrap: wrap !important;
   gap: 5px !important;
+  max-height: 86px !important;
+  overflow-y: auto !important;
+  scrollbar-width: none !important;
+}
+#${DRAWER_ID} .usb-memo-pill-pick::-webkit-scrollbar {
+  display: none !important;
 }
 #${DRAWER_ID} .usb-memo-pick-btn {
   border: 1px solid var(--dlb-border) !important;
-  background: var(--dlb-surface) !important;
+  background: var(--dlb-card) !important;
   color: var(--dlb-ink-sub) !important;
   border-radius: 7px !important;
   padding: 4px 10px !important;
@@ -283,36 +287,123 @@
   transition: all 0.14s ease !important;
 }
 #${DRAWER_ID} .usb-memo-pick-btn.is-active {
-  background: var(--dlb-accent) !important;
-  border-color: var(--dlb-accent) !important;
-  color: var(--dlb-accent-fg, #FFFFFF) !important;
-  font-weight: 600 !important;
+  background: var(--dlb-surface) !important;
+  border-color: var(--dlb-ink) !important;
+  color: var(--dlb-ink) !important;
+  font-weight: 700 !important;
+}
+#${DRAWER_ID} .usb-memo-char-picker {
+  position: relative !important;
+  width: 100% !important;
+}
+#${DRAWER_ID} .usb-memo-char-trigger {
+  width: 100% !important;
+  height: 32px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--dlb-border) !important;
+  background: var(--dlb-card) !important;
+  color: var(--dlb-ink) !important;
+  font-size: 12px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  cursor: pointer !important;
+  text-align: left !important;
+}
+#${DRAWER_ID} .usb-memo-char-trigger:hover {
+  border-color: var(--dlb-border-strong) !important;
+}
+#${DRAWER_ID} .usb-memo-char-dd {
+  display: none !important;
+  margin-top: 5px !important;
+  border: 1px solid var(--dlb-border-strong) !important;
+  border-radius: 9px !important;
+  background: var(--dlb-card) !important;
+  padding: 7px !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08) !important;
+}
+#${DRAWER_ID} .usb-memo-char-dd.is-open {
+  display: flex !important;
+}
+#${DRAWER_ID} .usb-memo-char-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  max-height: 156px !important;
+  overflow-y: auto !important;
+  scrollbar-width: none !important;
+}
+#${DRAWER_ID} .usb-memo-char-list::-webkit-scrollbar {
+  display: none !important;
+}
+#${DRAWER_ID} .usb-memo-char-opt {
+  width: 100% !important;
+  border: none !important;
+  background: transparent !important;
+  border-radius: 6px !important;
+  padding: 6px 8px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  font-size: 11.5px !important;
+  color: var(--dlb-ink) !important;
+  cursor: pointer !important;
+  text-align: left !important;
+}
+#${DRAWER_ID} .usb-memo-char-opt:hover,
+#${DRAWER_ID} .usb-memo-char-opt.is-active {
+  background: var(--dlb-surface) !important;
+}
+#${DRAWER_ID} .usb-memo-char-opt.is-active {
+  font-weight: 700 !important;
+}
+#${DRAWER_ID} .usb-memo-char-badge {
+  font-size: 9.5px !important;
+  padding: 1px 5px !important;
+  border-radius: 4px !important;
+  background: var(--dlb-accent-soft) !important;
+  color: var(--dlb-accent) !important;
+  flex-shrink: 0 !important;
 }
 #${DRAWER_ID} .usb-memo-form-row {
   display: flex !important;
   align-items: center !important;
   gap: 6px !important;
-  flex-wrap: wrap !important;
 }
 #${DRAWER_ID} .usb-memo-textarea {
   width: 100% !important;
-  min-height: 150px !important;
-  max-height: 40vh !important;
+  min-height: 145px !important;
+  max-height: 38vh !important;
   resize: vertical !important;
   padding: 9px 10px !important;
   border-radius: 8px !important;
-  border: 1px solid var(--dlb-border-strong) !important;
-  background: var(--dlb-surface) !important;
+  border: 1px solid var(--dlb-border) !important;
+  background: var(--dlb-card) !important;
   color: var(--dlb-ink) !important;
   font-family: var(--dlb-sans) !important;
   font-size: 12.5px !important;
-  line-height: 1.6 !important;
+  line-height: 1.65 !important;
   outline: none !important;
   box-sizing: border-box !important;
 }
 #${DRAWER_ID} .usb-memo-textarea:focus {
-  border-color: var(--dlb-accent) !important;
-  background: var(--dlb-card) !important;
+  border-color: var(--dlb-border-strong) !important;
+}
+#${DRAWER_ID} .usb-memo-grp-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 5px !important;
+  max-height: 230px !important;
+  overflow-y: auto !important;
+  scrollbar-width: none !important;
+}
+#${DRAWER_ID} .usb-memo-grp-list::-webkit-scrollbar {
+  display: none !important;
 }
 #${DRAWER_ID} .usb-memo-grp-row {
   display: flex !important;
@@ -321,19 +412,47 @@
   gap: 6px !important;
   padding: 6px 9px !important;
   border-radius: 8px !important;
-  background: var(--dlb-surface) !important;
+  background: var(--dlb-card) !important;
   border: 1px solid var(--dlb-border) !important;
+}
+#${DRAWER_ID} .usb-memo-grp-acts {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  flex-shrink: 0 !important;
+}
+#${DRAWER_ID} .usb-memo-move-btn {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--dlb-border) !important;
+  background: var(--dlb-card) !important;
+  color: var(--dlb-ink-sub) !important;
+  font-size: 11px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  cursor: pointer !important;
+}
+#${DRAWER_ID} .usb-memo-move-btn:hover:not(:disabled) {
+  background: var(--dlb-surface) !important;
+  color: var(--dlb-ink) !important;
+}
+#${DRAWER_ID} .usb-memo-move-btn:disabled {
+  opacity: 0.3 !important;
+  cursor: default !important;
 }
 
 #${FS_OVERLAY_ID} {
   position: fixed !important;
   inset: 0 !important;
   z-index: 10040 !important;
-  background: var(--theme-bg, #F6F5F1) !important;
-  color: var(--theme-text-main, #22211E) !important;
+  background: var(--mfs-bg, #F6F5F1) !important;
+  color: var(--mfs-ink, #22211E) !important;
   display: flex !important;
   flex-direction: column !important;
-  font-family: var(--uiFont, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif) !important;
+  font-family: var(--mfs-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif) !important;
   padding-top: env(safe-area-inset-top, 0px) !important;
   padding-bottom: env(safe-area-inset-bottom, 0px) !important;
   box-sizing: border-box !important;
@@ -345,62 +464,59 @@
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 8px !important;
-  padding: 10px 14px !important;
-  background: var(--theme-card-bg, #FFFFFF) !important;
-  border-bottom: 1px solid var(--theme-border, #E5E2D9) !important;
+  gap: 10px !important;
+  height: 44px !important;
+  padding: 0 14px !important;
+  background: var(--mfs-bg, #F6F5F1) !important;
+  border-bottom: 1px solid var(--mfs-divider, #E5E2D9) !important;
   flex-shrink: 0 !important;
 }
-#${FS_OVERLAY_ID} .usb-mfs-bar-left,
 #${FS_OVERLAY_ID} .usb-mfs-bar-right {
   display: inline-flex !important;
   align-items: center !important;
-  gap: 6px !important;
-  min-width: 0 !important;
+  gap: 14px !important;
 }
-#${FS_OVERLAY_ID} .usb-mfs-bar-title {
-  font-size: 13.5px !important;
-  font-weight: 700 !important;
-  color: var(--theme-text-main, #22211E) !important;
-  white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-}
-#${FS_OVERLAY_ID} .usb-mfs-btn {
-  height: 30px !important;
-  padding: 0 11px !important;
-  border-radius: 8px !important;
-  border: 1px solid var(--theme-border-strong, #D4D0C5) !important;
-  background: var(--theme-card-bg, #FFFFFF) !important;
-  color: var(--theme-text-main, #22211E) !important;
-  font-size: 12px !important;
+#${FS_OVERLAY_ID} .usb-mfs-link {
+  border: none !important;
+  background: transparent !important;
+  padding: 4px 2px !important;
+  color: var(--mfs-ink-sub, #54524C) !important;
+  font-size: 13px !important;
   font-weight: 600 !important;
   cursor: pointer !important;
   white-space: nowrap !important;
+  transition: color 0.14s ease !important;
 }
-#${FS_OVERLAY_ID} .usb-mfs-btn.is-primary {
-  background: var(--theme-accent, #2C2A26) !important;
-  border-color: var(--theme-accent, #2C2A26) !important;
-  color: var(--theme-accent-fg, #FFFFFF) !important;
+#${FS_OVERLAY_ID} .usb-mfs-link:hover {
+  color: var(--mfs-ink, #22211E) !important;
+}
+#${FS_OVERLAY_ID} .usb-mfs-link.is-strong {
+  color: var(--mfs-accent, #2C2A26) !important;
+  font-weight: 700 !important;
 }
 #${FS_OVERLAY_ID} .usb-mfs-body {
   flex: 1 1 auto !important;
   min-height: 0 !important;
   overflow-y: auto !important;
   -webkit-overflow-scrolling: touch !important;
-  padding: 14px 16px 24px !important;
+  scrollbar-width: none !important;
+  padding: 16px 18px 28px !important;
   display: flex !important;
   flex-direction: column !important;
-  gap: 10px !important;
-  max-width: 780px !important;
+  gap: 12px !important;
+  max-width: 760px !important;
   width: 100% !important;
   margin: 0 auto !important;
 }
+#${FS_OVERLAY_ID} .usb-mfs-body::-webkit-scrollbar {
+  display: none !important;
+}
 #${FS_OVERLAY_ID} .usb-mfs-read-title {
-  font-size: 18px !important;
+  font-family: var(--mfs-serif, Georgia, serif) !important;
+  font-size: 19px !important;
   font-weight: 700 !important;
-  line-height: 1.35 !important;
-  color: var(--theme-text-main, #22211E) !important;
+  line-height: 1.38 !important;
+  color: var(--mfs-ink, #22211E) !important;
 }
 #${FS_OVERLAY_ID} .usb-mfs-read-meta {
   display: flex !important;
@@ -408,14 +524,14 @@
   flex-wrap: wrap !important;
   gap: 8px !important;
   font-size: 11.5px !important;
-  color: var(--theme-text-muted, #8C8981) !important;
+  color: var(--mfs-ink-muted, #8C8981) !important;
   padding-bottom: 10px !important;
-  border-bottom: 1px solid var(--theme-border, #E5E2D9) !important;
+  border-bottom: 1px solid var(--mfs-divider, #E5E2D9) !important;
 }
 #${FS_OVERLAY_ID} .usb-mfs-read-text {
   font-size: 14.5px !important;
-  line-height: 1.8 !important;
-  color: var(--theme-text-main, #22211E) !important;
+  line-height: 1.85 !important;
+  color: var(--mfs-ink, #22211E) !important;
   white-space: pre-wrap !important;
   word-break: break-word !important;
   user-select: text !important;
@@ -425,26 +541,26 @@
   width: 100% !important;
   height: 36px !important;
   padding: 0 11px !important;
-  border-radius: 9px !important;
-  border: 1px solid var(--theme-border-strong, #D4D0C5) !important;
-  background: var(--theme-card-bg, #FFFFFF) !important;
-  color: var(--theme-text-main, #22211E) !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--mfs-border, #E5E2D9) !important;
+  background: var(--mfs-card, #FFFFFF) !important;
+  color: var(--mfs-ink, #22211E) !important;
   font-size: 13.5px !important;
   font-weight: 600 !important;
   outline: none !important;
 }
 #${FS_OVERLAY_ID} .usb-mfs-ta {
   flex: 1 1 auto !important;
-  min-height: 55vh !important;
+  min-height: 56vh !important;
   width: 100% !important;
   padding: 12px 13px !important;
-  border-radius: 10px !important;
-  border: 1px solid var(--theme-border-strong, #D4D0C5) !important;
-  background: var(--theme-card-bg, #FFFFFF) !important;
-  color: var(--theme-text-main, #22211E) !important;
+  border-radius: 9px !important;
+  border: 1px solid var(--mfs-border, #E5E2D9) !important;
+  background: var(--mfs-card, #FFFFFF) !important;
+  color: var(--mfs-ink, #22211E) !important;
   font-family: inherit !important;
   font-size: 14px !important;
-  line-height: 1.75 !important;
+  line-height: 1.78 !important;
   resize: none !important;
   outline: none !important;
 }
@@ -452,11 +568,17 @@
   display: flex !important;
   flex-wrap: wrap !important;
   gap: 6px !important;
+  max-height: 82px !important;
+  overflow-y: auto !important;
+  scrollbar-width: none !important;
+}
+#${FS_OVERLAY_ID} .usb-mfs-pills::-webkit-scrollbar {
+  display: none !important;
 }
 #${FS_OVERLAY_ID} .usb-mfs-pill {
-  border: 1px solid var(--theme-border, #E5E2D9) !important;
-  background: var(--theme-card-bg, #FFFFFF) !important;
-  color: var(--theme-text-sub, #54524C) !important;
+  border: 1px solid var(--mfs-border, #E5E2D9) !important;
+  background: var(--mfs-card, #FFFFFF) !important;
+  color: var(--mfs-ink-sub, #54524C) !important;
   border-radius: 7px !important;
   padding: 4px 10px !important;
   font-size: 11.5px !important;
@@ -464,14 +586,14 @@
   cursor: pointer !important;
 }
 #${FS_OVERLAY_ID} .usb-mfs-pill.is-active {
-  background: var(--theme-accent, #2C2A26) !important;
-  border-color: var(--theme-accent, #2C2A26) !important;
-  color: var(--theme-accent-fg, #FFFFFF) !important;
-  font-weight: 600 !important;
+  background: var(--mfs-surface, #F1EFEA) !important;
+  border-color: var(--mfs-ink, #22211E) !important;
+  color: var(--mfs-ink, #22211E) !important;
+  font-weight: 700 !important;
 }
 #${FS_OVERLAY_ID} .usb-mfs-foot {
   font-size: 11px !important;
-  color: var(--theme-text-muted, #8C8981) !important;
+  color: var(--mfs-ink-muted, #8C8981) !important;
   text-align: right !important;
 }
 `;
@@ -495,6 +617,30 @@
         if (old) old.remove();
       }
 
+      function syncOverlayThemeVars(overlay) {
+        if (!overlay || !drawer || typeof win.getComputedStyle !== 'function') return;
+        try {
+          const cs = win.getComputedStyle(drawer);
+          const map = [
+            ['--dlb-bg', '--mfs-bg'],
+            ['--dlb-card', '--mfs-card'],
+            ['--dlb-surface', '--mfs-surface'],
+            ['--dlb-border', '--mfs-border'],
+            ['--dlb-divider', '--mfs-divider'],
+            ['--dlb-ink', '--mfs-ink'],
+            ['--dlb-ink-sub', '--mfs-ink-sub'],
+            ['--dlb-ink-muted', '--mfs-ink-muted'],
+            ['--dlb-accent', '--mfs-accent'],
+            ['--dlb-sans', '--mfs-sans'],
+            ['--dlb-serif', '--mfs-serif'],
+          ];
+          map.forEach(([srcVar, dstVar]) => {
+            const v = cs.getPropertyValue(srcVar);
+            if (v && v.trim()) overlay.style.setProperty(dstVar, v.trim());
+          });
+        } catch (_) {}
+      }
+
       function getCurrentCharName() {
         try {
           const c = typeof ctx === 'function' ? ctx() : null;
@@ -508,7 +654,7 @@
         return '';
       }
 
-      function getKnownCharNames() {
+      function getAllCharNames() {
         const set = new Set();
         const cur = getCurrentCharName();
         if (cur) set.add(cur);
@@ -523,7 +669,7 @@
         MSTATE.items.forEach((it) => {
           if (it && typeof it.charName === 'string' && it.charName.trim()) set.add(it.charName.trim());
         });
-        return Array.from(set);
+        return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
       }
 
       function normalizeStore(raw) {
@@ -673,7 +819,7 @@
         downloadJsonFile(
           {
             type: 'usb-memo-backup',
-            version: '1.1',
+            version: '1.2',
             exportedAt: new Date().toISOString(),
             groups: MSTATE.groups,
             items: MSTATE.items,
@@ -693,12 +839,44 @@
       ghostActs.append(grpMgrBtn, expBtn, impBtn);
       subBar.append(countLbl, ghostActs);
 
+      // Filter rows with ≡ popover toggle (desktop + mobile friendly!)
       const filtersWrap = h('div', 'usb-memo-filters');
-      const charStrip = h('div', 'usb-memo-strip');
-      const groupStrip = h('div', 'usb-memo-strip');
-      filtersWrap.append(charStrip, groupStrip);
 
+      const charRow = h('div', 'usb-hscroll-row');
+      const charMenuBtn = h('button', 'usb-hscroll-menu-btn');
+      charMenuBtn.type = 'button';
+      charMenuBtn.title = '展开角色筛选列表';
+      charMenuBtn.innerHTML = MENU_BARS_ICON || '≡';
+      charMenuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (typeof toggleStripPopover === 'function') toggleStripPopover('memoChars');
+      });
+      const charStrip = h('div', 'usb-hscroll-strip');
+      const charPopover = h('div', 'usb-strip-popover');
+      charPopover.addEventListener('click', (e) => e.stopPropagation());
+      charRow.append(charMenuBtn, charStrip, charPopover);
+
+      const grpRow = h('div', 'usb-hscroll-row');
+      const grpMenuBtn = h('button', 'usb-hscroll-menu-btn');
+      grpMenuBtn.type = 'button';
+      grpMenuBtn.title = '展开分类筛选列表';
+      grpMenuBtn.innerHTML = MENU_BARS_ICON || '≡';
+      grpMenuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (typeof toggleStripPopover === 'function') toggleStripPopover('memoGroups');
+      });
+      const groupStrip = h('div', 'usb-hscroll-strip');
+      const grpPopover = h('div', 'usb-strip-popover');
+      grpPopover.addEventListener('click', (e) => e.stopPropagation());
+      grpRow.append(grpMenuBtn, groupStrip, grpPopover);
+
+      filtersWrap.append(charRow, grpRow);
       topCard.append(searchRow, subBar, filtersWrap);
+
+      if (typeof registerStripPopover === 'function') {
+        registerStripPopover('memoChars', charMenuBtn, charPopover);
+        registerStripPopover('memoGroups', grpMenuBtn, grpPopover);
+      }
 
       const listBox = h('div', 'usb-memo-list');
 
@@ -753,14 +931,14 @@
           else generalCount++;
         });
 
-        const charOptions = [{ id: 'ALL', label: `全部角色` }];
+        const charOptions = [{ id: 'ALL', label: '全部角色', count: MSTATE.items.length }];
         if (curChar) {
-          charOptions.push({ id: `CHAR:${curChar}`, label: `${curChar} (${charCounts.get(curChar) || 0})` });
+          charOptions.push({ id: `CHAR:${curChar}`, label: `当前 · ${curChar}`, count: charCounts.get(curChar) || 0 });
         }
-        charOptions.push({ id: 'GENERAL', label: `通用 (${generalCount})` });
+        charOptions.push({ id: 'GENERAL', label: '通用', count: generalCount });
         Array.from(charCounts.keys()).sort((a, b) => a.localeCompare(b, 'zh-Hans-CN')).forEach((cn) => {
           if (cn === curChar) return;
-          charOptions.push({ id: `CHAR:${cn}`, label: `${cn} (${charCounts.get(cn)})` });
+          charOptions.push({ id: `CHAR:${cn}`, label: cn, count: charCounts.get(cn) });
         });
 
         if (MSTATE.charFilter !== 'ALL' && MSTATE.charFilter !== 'GENERAL' && !charOptions.some((o) => o.id === MSTATE.charFilter)) {
@@ -768,7 +946,8 @@
         }
 
         charOptions.forEach((opt) => {
-          const b = h('button', 'usb-memo-chip' + (MSTATE.charFilter === opt.id ? ' is-active' : ''), opt.label);
+          const txt = opt.id === 'ALL' ? opt.label : `${opt.label} (${opt.count})`;
+          const b = h('button', 'usb-memo-chip' + (MSTATE.charFilter === opt.id ? ' is-active' : ''), txt);
           b.type = 'button';
           b.addEventListener('click', () => {
             MSTATE.charFilter = opt.id;
@@ -778,6 +957,20 @@
           charStrip.append(b);
         });
 
+        if (typeof populateStripPopover === 'function') {
+          populateStripPopover(
+            charPopover,
+            charOptions.map((o) => ({ key: o.id, label: o.label, count: o.count })),
+            MSTATE.charFilter,
+            (picked) => {
+              MSTATE.charFilter = picked;
+              if (typeof closeAllStripPopovers === 'function') closeAllStripPopovers('');
+              renderFilterStrips();
+              renderMemoList();
+            }
+          );
+        }
+
         groupStrip.textContent = '';
         const grpCounts = new Map();
         MSTATE.items.forEach((it) => {
@@ -785,15 +978,16 @@
         });
 
         const grpOptions = [
-          { id: 'ALL', label: `全部分组` },
-          ...MSTATE.groups.map((g) => ({ id: g, label: `${g} (${grpCounts.get(g) || 0})` })),
+          { id: 'ALL', label: '全部分组', count: MSTATE.items.length },
+          ...MSTATE.groups.map((g) => ({ id: g, label: g, count: grpCounts.get(g) || 0 })),
         ];
         if (MSTATE.groupFilter !== 'ALL' && !MSTATE.groups.includes(MSTATE.groupFilter)) {
           MSTATE.groupFilter = 'ALL';
         }
 
         grpOptions.forEach((opt) => {
-          const b = h('button', 'usb-memo-chip' + (MSTATE.groupFilter === opt.id ? ' is-active' : ''), opt.label);
+          const txt = opt.id === 'ALL' ? opt.label : `${opt.label} (${opt.count})`;
+          const b = h('button', 'usb-memo-chip' + (MSTATE.groupFilter === opt.id ? ' is-active' : ''), txt);
           b.type = 'button';
           b.addEventListener('click', () => {
             MSTATE.groupFilter = opt.id;
@@ -802,6 +996,20 @@
           });
           groupStrip.append(b);
         });
+
+        if (typeof populateStripPopover === 'function') {
+          populateStripPopover(
+            grpPopover,
+            grpOptions.map((o) => ({ key: o.id, label: o.label, count: o.count })),
+            MSTATE.groupFilter,
+            (picked) => {
+              MSTATE.groupFilter = picked;
+              if (typeof closeAllStripPopovers === 'function') closeAllStripPopovers('');
+              renderFilterStrips();
+              renderMemoList();
+            }
+          );
+        }
       }
 
       function renderMemoList() {
@@ -846,14 +1054,14 @@
         const frag = doc.createDocumentFragment();
         filtered.forEach((it) => {
           const isOpen = MSTATE.openIds.has(it.id);
-          const itemEl = h('div', 'usb-memo-item' + (it.pinned ? ' is-pinned' : '') + (isOpen ? ' is-open' : ''));
+          const itemEl = h('div', 'usb-memo-item' + (isOpen ? ' is-open' : ''));
 
           const hdrBtn = h('button', 'usb-memo-row-hdr');
           hdrBtn.type = 'button';
 
           const mainCol = h('div', 'usb-memo-row-main');
           const topLine = h('div', 'usb-memo-row-top');
-          if (it.pinned) topLine.append(h('span', 'usb-memo-pin-dot', '顶'));
+          if (it.pinned) topLine.append(h('span', 'usb-memo-pin-dot', '置顶'));
           topLine.append(
             h('span', 'usb-memo-cat-pill', it.group),
             h('span', 'usb-memo-title', it.title)
@@ -932,38 +1140,136 @@
         renderMemoList();
       }
 
-      // --- Fullscreen Read & Edit Overlay ---
+      // --- Searchable Character Dropdown Picker Builder ---
+      function createCharDropdownPicker(initialVal) {
+        let selectedChar = String(initialVal || '').trim();
+        let isOpen = false;
+        let searchKw = '';
+        const curChar = getCurrentCharName();
+        const allChars = getAllCharNames();
+
+        const wrap = h('div', 'usb-memo-char-picker');
+        const trigger = h('button', 'usb-memo-char-trigger');
+        trigger.type = 'button';
+        const trigLabel = h('span', '');
+        trigLabel.style.overflow = 'hidden';
+        trigLabel.style.textOverflow = 'ellipsis';
+        trigLabel.style.whiteSpace = 'nowrap';
+        const trigCaret = h('span', '', '▾');
+        trigCaret.style.fontSize = '11px';
+        trigCaret.style.color = 'var(--dlb-ink-muted)';
+        trigger.append(trigLabel, trigCaret);
+
+        const dd = h('div', 'usb-memo-char-dd');
+        const sIn = h('input', 'dlb-input');
+        sIn.type = 'search';
+        sIn.placeholder = '搜索角色名称…';
+        sIn.addEventListener('keydown', (e) => e.stopPropagation());
+
+        const listEl = h('div', 'usb-memo-char-list');
+        dd.append(sIn, listEl);
+        wrap.append(trigger, dd);
+
+        const syncTrigger = () => {
+          if (!selectedChar) {
+            trigLabel.textContent = '通用（不限角色）';
+          } else if (curChar && selectedChar === curChar) {
+            trigLabel.textContent = `${selectedChar}（当前角色）`;
+          } else {
+            trigLabel.textContent = selectedChar;
+          }
+        };
+
+        const renderOptions = () => {
+          listEl.textContent = '';
+          const kw = searchKw.trim().toLowerCase();
+
+          const addOpt = (val, label, badge) => {
+            const btn = h('button', 'usb-memo-char-opt' + (selectedChar === val ? ' is-active' : ''));
+            btn.type = 'button';
+            btn.append(h('span', '', label));
+            if (badge) btn.append(h('span', 'usb-memo-char-badge', badge));
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              selectedChar = val;
+              isOpen = false;
+              dd.classList.remove('is-open');
+              syncTrigger();
+            });
+            listEl.append(btn);
+          };
+
+          if (!kw || '通用'.includes(kw)) {
+            addOpt('', '通用（不限角色）', '');
+          }
+          if (curChar && (!kw || curChar.toLowerCase().includes(kw) || '当前'.includes(kw))) {
+            addOpt(curChar, curChar, '当前角色');
+          }
+          let matchedOthers = 0;
+          allChars.forEach((cn) => {
+            if (cn === curChar) return;
+            if (kw && !cn.toLowerCase().includes(kw)) return;
+            addOpt(cn, cn, '');
+            matchedOthers++;
+          });
+          if (kw && !listEl.childNodes.length) {
+            addOpt(searchKw.trim(), `使用自定义角色「${searchKw.trim()}」`, '新建');
+          }
+        };
+
+        trigger.addEventListener('click', (e) => {
+          e.stopPropagation();
+          isOpen = !isOpen;
+          dd.classList.toggle('is-open', isOpen);
+          if (isOpen) {
+            renderOptions();
+            win.setTimeout(() => { try { sIn.focus(); } catch (_) {} }, 20);
+          }
+        });
+        sIn.addEventListener('input', () => {
+          searchKw = sIn.value;
+          renderOptions();
+        });
+
+        syncTrigger();
+        return {
+          el: wrap,
+          getValue: () => selectedChar,
+        };
+      }
+
+      // --- Fullscreen Read & Edit Overlay (synced to sidebar theme palette!) ---
       function openMemoFullscreen(item, initialMode = 'read') {
         closeFullscreenOverlay();
         let mode = initialMode === 'edit' ? 'edit' : 'read';
         let selectedGrp = item.group || MSTATE.groups[0] || DEFAULT_GROUPS[0];
+        let charPicker = null;
 
         const overlay = h('div');
         overlay.id = FS_OVERLAY_ID;
+        syncOverlayThemeVars(overlay);
 
         const bar = h('div', 'usb-mfs-bar');
-        const barLeft = h('div', 'usb-mfs-bar-left');
         const barRight = h('div', 'usb-mfs-bar-right');
         const body = h('div', 'usb-mfs-body');
-        bar.append(barLeft, barRight);
         overlay.append(bar, body);
 
         const renderFs = () => {
-          barLeft.textContent = '';
+          bar.textContent = '';
           barRight.textContent = '';
           body.textContent = '';
 
-          const backBtn = h('button', 'usb-mfs-btn', '← 返回');
+          const backBtn = h('button', 'usb-mfs-link', '← 返回');
           backBtn.type = 'button';
           backBtn.addEventListener('click', closeFullscreenOverlay);
-          barLeft.append(backBtn, h('span', 'usb-mfs-bar-title', mode === 'edit' ? '全屏编辑' : '全屏阅读'));
+          bar.append(backBtn, barRight);
 
           if (mode === 'read') {
-            const cpBtn = h('button', 'usb-mfs-btn', '复制');
+            const cpBtn = h('button', 'usb-mfs-link', '复制');
             cpBtn.type = 'button';
             cpBtn.addEventListener('click', () => copyTextSafe(item.content || item.title));
 
-            const toEditBtn = h('button', 'usb-mfs-btn is-primary', '编辑');
+            const toEditBtn = h('button', 'usb-mfs-link is-strong', '编辑');
             toEditBtn.type = 'button';
             toEditBtn.addEventListener('click', () => {
               mode = 'edit';
@@ -973,8 +1279,8 @@
 
             body.append(h('div', 'usb-mfs-read-title', item.title));
             const meta = h('div', 'usb-mfs-read-meta');
-            meta.append(h('span', '', `分类：${item.group}`));
-            if (item.charName) meta.append(h('span', '', `· 角色：${item.charName}`));
+            meta.append(h('span', '', item.group));
+            if (item.charName) meta.append(h('span', '', `· ${item.charName}`));
             meta.append(h('span', '', `· ${(item.content || '').length} 字`));
             meta.append(h('span', '', `· ${fmtDateShort(item.updatedAt)}`));
             body.append(meta, h('div', 'usb-mfs-read-text', item.content || '（无正文）'));
@@ -1000,33 +1306,24 @@
             };
             syncGrpPills();
 
-            const charIn = h('input', 'usb-mfs-input');
-            charIn.type = 'text';
-            charIn.placeholder = '关联角色（留空=通用）';
-            charIn.value = item.charName || '';
-            charIn.style.height = '32px';
-            charIn.style.fontSize = '12.5px';
-            charIn.style.fontWeight = '500';
-            charIn.addEventListener('keydown', (e) => e.stopPropagation());
-
             const ta = h('textarea', 'usb-mfs-ta');
             ta.placeholder = '在这里输入完整小剧场或备忘内容…';
             ta.value = item.content || '';
             ta.addEventListener('keydown', (e) => e.stopPropagation());
 
-            const foot = h('div', 'usb-mfs-foot', `字数：${(ta.value || '').length}`);
+            const foot = h('div', 'usb-mfs-foot', `${(ta.value || '').length} 字`);
             ta.addEventListener('input', () => {
-              foot.textContent = `字数：${(ta.value || '').length}`;
+              foot.textContent = `${(ta.value || '').length} 字`;
             });
 
-            const readBtn = h('button', 'usb-mfs-btn', '预览');
+            const readBtn = h('button', 'usb-mfs-link', '预览');
             readBtn.type = 'button';
             readBtn.addEventListener('click', () => {
               mode = 'read';
               renderFs();
             });
 
-            const saveBtn = h('button', 'usb-mfs-btn is-primary', '保存');
+            const saveBtn = h('button', 'usb-mfs-link is-strong', '保存');
             saveBtn.type = 'button';
             saveBtn.addEventListener('click', async () => {
               const rawTitle = titleIn.value.trim();
@@ -1037,7 +1334,6 @@
               }
               item.title = rawTitle || rawContent.trim().split(/\r?\n/)[0].slice(0, 28) || '未命名备忘';
               item.group = selectedGrp || MSTATE.groups[0] || DEFAULT_GROUPS[0];
-              item.charName = charIn.value.trim();
               item.content = rawContent;
               item.updatedAt = Date.now();
               await saveStore();
@@ -1048,7 +1344,7 @@
             });
 
             barRight.append(readBtn, saveBtn);
-            body.append(titleIn, grpPills, charIn, ta, foot);
+            body.append(titleIn, grpPills, ta, foot);
           }
         };
 
@@ -1056,7 +1352,7 @@
         doc.body.append(overlay);
       }
 
-      // --- Popup Quick Editor (with clean pill group selector, no cramped native <select>!) ---
+      // --- Popup Quick Editor ---
       function openMemoEditorPopup(existing) {
         const isEdit = Boolean(existing);
         const curChar = getCurrentCharName();
@@ -1070,7 +1366,6 @@
         titleIn.value = isEdit ? existing.title : '';
         titleIn.addEventListener('keydown', (e) => e.stopPropagation());
 
-        // Group chip selector (clean wrap, never squished on mobile)
         const grpBox = h('div');
         grpBox.append(h('div', 'usb-memo-field-lbl', '分类'));
         const grpPick = h('div', 'usb-memo-pill-pick');
@@ -1093,40 +1388,13 @@
         renderGrpPick();
         grpBox.append(grpPick);
 
-        // Character input + quick chips
-        const charBox = h('div');
-        charBox.append(h('div', 'usb-memo-field-lbl', '关联角色（留空为通用）'));
-        const charIn = h('input', 'dlb-input');
-        charIn.type = 'text';
-        charIn.style.width = '100%';
-        charIn.style.marginBottom = '5px';
-        charIn.placeholder = '输入角色名，或点下方快捷填入';
         const defaultChar = isEdit
           ? existing.charName
           : (MSTATE.charFilter.startsWith('CHAR:') ? MSTATE.charFilter.slice(5) : (MSTATE.charFilter === 'GENERAL' ? '' : curChar));
-        charIn.value = defaultChar || '';
-        charIn.addEventListener('keydown', (e) => e.stopPropagation());
-
-        const charQuickRow = h('div', 'usb-memo-form-row');
-        if (curChar) {
-          const bindCurBtn = h('button', 'dlb-btn is-sm', `当前 · ${curChar}`);
-          bindCurBtn.type = 'button';
-          bindCurBtn.addEventListener('click', () => { charIn.value = curChar; });
-          charQuickRow.append(bindCurBtn);
-        }
-        const clearCharBtn = h('button', 'dlb-btn is-sm', '设为通用');
-        clearCharBtn.type = 'button';
-        clearCharBtn.addEventListener('click', () => { charIn.value = ''; });
-        charQuickRow.append(clearCharBtn);
-
-        const knownChars = getKnownCharNames().filter((cn) => cn !== curChar).slice(0, 6);
-        knownChars.forEach((cn) => {
-          const cb = h('button', 'dlb-btn is-sm', cn);
-          cb.type = 'button';
-          cb.addEventListener('click', () => { charIn.value = cn; });
-          charQuickRow.append(cb);
-        });
-        charBox.append(charIn, charQuickRow);
+        const charBox = h('div');
+        charBox.append(h('div', 'usb-memo-field-lbl', '关联角色'));
+        const charPicker = createCharDropdownPicker(defaultChar);
+        charBox.append(charPicker.el);
 
         const contentTa = h('textarea', 'usb-memo-textarea');
         contentTa.placeholder = '输入小剧场正文、剧情想法或灵感…';
@@ -1151,7 +1419,7 @@
           fsEditBtn.addEventListener('click', () => {
             existing.title = titleIn.value.trim() || existing.title;
             existing.group = chosenGroup;
-            existing.charName = charIn.value.trim();
+            existing.charName = charPicker.getValue();
             existing.content = contentTa.value;
             existing.pinned = pinCk.checked;
             closePopup();
@@ -1175,7 +1443,7 @@
           }
           const finalTitle = rawTitle || rawContent.trim().split(/\r?\n/)[0].slice(0, 28) || '未命名备忘';
           const finalGroup = chosenGroup || MSTATE.groups[0] || DEFAULT_GROUPS[0];
-          const finalChar = charIn.value.trim();
+          const finalChar = charPicker.getValue();
           const now = Date.now();
           if (isEdit) {
             existing.title = finalTitle;
@@ -1185,7 +1453,7 @@
             existing.pinned = pinCk.checked;
             existing.updatedAt = now;
           } else {
-            const newItem = {
+            MSTATE.items.unshift({
               id: `memo_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
               title: finalTitle,
               content: rawContent,
@@ -1194,8 +1462,7 @@
               pinned: pinCk.checked,
               createdAt: now,
               updatedAt: now,
-            };
-            MSTATE.items.unshift(newItem);
+            });
           }
           await saveStore();
           closePopup();
@@ -1227,6 +1494,7 @@
         showPopup([titleEl, desc, btns]);
       }
 
+      // --- Groups Manager Popup (single-row add + ↑↓ reorder + hidden-scrollbar list) ---
       function openGroupsPopup() {
         const titleEl = h('div', 'dlb-pop-title', '分组管理');
         const wrap = h('div', 'usb-memo-form');
@@ -1236,13 +1504,26 @@
         const newGrpIn = h('input', 'dlb-input');
         newGrpIn.type = 'text';
         newGrpIn.style.flex = '1 1 auto';
+        newGrpIn.style.minWidth = '0';
         newGrpIn.placeholder = '输入新分组名称…';
         newGrpIn.addEventListener('keydown', (e) => e.stopPropagation());
         const addGrpBtn = h('button', 'dlb-btn is-sm is-primary', '新建');
         addGrpBtn.type = 'button';
+        addGrpBtn.style.flexShrink = '0';
         addRow.append(newGrpIn, addGrpBtn);
 
-        const listEl = h('div', 'usb-memo-form');
+        const listEl = h('div', 'usb-memo-grp-list');
+
+        const moveGroup = async (idx, dir) => {
+          const nextIdx = idx + dir;
+          if (idx < 0 || nextIdx < 0 || nextIdx >= MSTATE.groups.length) return;
+          const tmp = MSTATE.groups[idx];
+          MSTATE.groups[idx] = MSTATE.groups[nextIdx];
+          MSTATE.groups[nextIdx] = tmp;
+          await saveStore();
+          redraw();
+          renderFilterStrips();
+        };
 
         const redraw = () => {
           listEl.textContent = '';
@@ -1253,6 +1534,22 @@
             nameSpan.style.fontSize = '12px';
             nameSpan.style.fontWeight = '600';
             nameSpan.style.color = 'var(--dlb-ink)';
+            nameSpan.style.overflow = 'hidden';
+            nameSpan.style.textOverflow = 'ellipsis';
+            nameSpan.style.whiteSpace = 'nowrap';
+
+            const acts = h('div', 'usb-memo-grp-acts');
+            const upBtn = h('button', 'usb-memo-move-btn', '↑');
+            upBtn.type = 'button';
+            upBtn.title = '上移';
+            upBtn.disabled = idx === 0;
+            upBtn.addEventListener('click', () => moveGroup(idx, -1));
+
+            const downBtn = h('button', 'usb-memo-move-btn', '↓');
+            downBtn.type = 'button';
+            downBtn.title = '下移';
+            downBtn.disabled = idx === MSTATE.groups.length - 1;
+            downBtn.addEventListener('click', () => moveGroup(idx, 1));
 
             const delBtn = h('button', 'dlb-btn is-sm is-danger', '删除');
             delBtn.type = 'button';
@@ -1270,7 +1567,8 @@
               renderAll();
               toast(`已删除分组「${g}」，原有条目已移至「${fallback}」`, 'info');
             });
-            row.append(nameSpan, delBtn);
+            acts.append(upBtn, downBtn, delBtn);
+            row.append(nameSpan, acts);
             listEl.append(row);
           });
         };
@@ -1317,9 +1615,13 @@
           toast('已刷新小剧场备忘', 'info');
         },
         onThemeChanged() {
+          const fsEl = doc.getElementById(FS_OVERLAY_ID);
+          if (fsEl) syncOverlayThemeVars(fsEl);
           if (isTabActive('mod_memo')) renderAll();
         },
         onThemeStateChanged() {
+          const fsEl = doc.getElementById(FS_OVERLAY_ID);
+          if (fsEl) syncOverlayThemeVars(fsEl);
           if (isTabActive('mod_memo')) renderAll();
         },
         onDrawerClose() {
@@ -1327,6 +1629,10 @@
         },
         dispose() {
           closeFullscreenOverlay();
+          if (typeof registerStripPopover === 'function') {
+            registerStripPopover('memoChars', null, null);
+            registerStripPopover('memoGroups', null, null);
+          }
           MSTATE.openIds.clear();
         },
       };
