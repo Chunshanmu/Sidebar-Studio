@@ -10,7 +10,7 @@
     tabId: 'themes',
     label: 'Themes',
     zhLabel: '美化主题',
-    version: '1.1',
+    version: '1.2',
     mount(api) {
       const {
         h, doc, win, ctx, toast, IDB, ICONS, MENU_BARS_ICON, DRAWER_ID,
@@ -29,6 +29,7 @@
       const drawerSelector = DRAWER_ID ? `#${DRAWER_ID}` : '#usb-studio-drawer';
       const TH_STYLE_ID = 'usb-themes-ext-style';
       const TH_FS_ID = 'usb-theme-css-fs';
+      const TH_COLOR_MODAL_ID = 'usb-theme-color-modal';
       const META_STORAGE_KEY = 'usb_themes_meta_v1';
 
       const HOST_TH = {
@@ -77,14 +78,6 @@
         { key: 'chat_width', cssVar: '--sheldWidth', inputSel: '#chat_width_slider', counterSel: '#chat_width_slider_counter', label: '聊天区宽度', min: 25, max: 100, step: 1, unit: 'vw', fallback: 50 },
       ];
 
-      const FS_BACKDROP_PRESETS = [
-        { key: 'auto', label: '调色盘实底', hex: '' },
-        { key: '#F5F4F0', label: '暖米纸', hex: '#F5F4F0' },
-        { key: '#FFFFFF', label: '纯白', hex: '#FFFFFF' },
-        { key: '#1D1D21', label: '炭灰', hex: '#1D1D21' },
-        { key: '#1B2433', label: '深蓝', hex: '#1B2433' },
-      ];
-
       const TSTATE = {
         themeGroupFilter: 'ALL',
         themeSearchFilter: '',
@@ -93,30 +86,34 @@
         sortMode: 'default',
         orderMap: {},
         nextSeq: 1,
-        fsBackdrop: 'auto',
         batchMode: false,
         selectedThemes: new Set(),
         expandedTheme: '',
         expandedTab: 'css', // 'css' | 'vars'
-        themeJsonCache: new Map(), // themeName -> themeObj
+        themeJsonCache: new Map(),
         themeCacheLoaded: false,
-        loadingThemeName: '',
       };
 
       let lastThemesSig = '';
+      let currentVisibleList = [];
       let metaLoaded = false;
       let activeFsOverlay = null;
       let activeFsKeydownHandler = null;
+      let activeColorModal = null;
+      let activeColorKeydownHandler = null;
 
       // =========================================================================
       // 模块样式注入（与主侧边栏变量无缝联动）
       // =========================================================================
+      const CHECKER_BG = `repeating-conic-gradient(rgba(128,128,128,0.22) 0% 25%, rgba(255,255,255,0.85) 0% 50%) 50% / 10px 10px`;
+
       const EXT_CSS = `
 ${drawerSelector} .usb-th-ctrl-row {
   display: flex !important;
   align-items: center !important;
   gap: 6px !important;
-  margin-bottom: 8px !important;
+  margin-bottom: 4px !important;
+  flex-shrink: 0 !important;
 }
 ${drawerSelector} .usb-th-sort-select {
   flex: 1 1 auto !important;
@@ -152,24 +149,33 @@ ${drawerSelector} .usb-th-batch-btn.is-active {
   color: var(--dlb-accent-fg) !important;
   border-color: var(--dlb-accent) !important;
 }
+/* 底部吸底批量操作栏（仅在批量模式时显示） */
 ${drawerSelector} .usb-th-batch-bar {
+  position: sticky !important;
+  bottom: 0 !important;
+  z-index: 30 !important;
+  margin-top: auto !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
   flex-wrap: wrap !important;
   gap: 6px !important;
-  padding: 8px 10px !important;
-  margin-bottom: 8px !important;
-  border-radius: 10px !important;
-  border: 1px solid var(--dlb-accent) !important;
-  background: var(--dlb-card) !important;
+  padding: 9px 10px !important;
+  border-radius: 11px !important;
+  border: 1px solid var(--dlb-border-strong) !important;
+  background: var(--usb-th-batch-bg, var(--dlb-card, #FFFFFF)) !important;
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.14) !important;
+  flex-shrink: 0 !important;
+}
+${drawerSelector} .usb-th-batch-bar.is-hidden {
+  display: none !important;
 }
 ${drawerSelector} .usb-th-batch-info {
   display: inline-flex !important;
   align-items: center !important;
   gap: 6px !important;
-  font-size: 11.5px !important;
-  font-weight: 600 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
   color: var(--dlb-ink) !important;
 }
 ${drawerSelector} .usb-th-batch-acts {
@@ -196,13 +202,25 @@ ${drawerSelector} .usb-theme-card.is-batch-selected {
   border-color: var(--dlb-accent) !important;
   box-shadow: inset 0 0 0 1px var(--dlb-accent) !important;
 }
-${drawerSelector} .usb-th-chk {
-  width: 16px !important;
-  height: 16px !important;
-  margin: 0 6px 0 0 !important;
+/* 自定义复选框，避免酒馆全局 checkbox 样式把未勾选框染成黑块 */
+${drawerSelector} .usb-th-chk-box {
+  width: 18px !important;
+  height: 18px !important;
+  margin-right: 8px !important;
+  border-radius: 5px !important;
+  border: 1.5px solid var(--dlb-border-strong) !important;
+  background: var(--dlb-card) !important;
+  color: transparent !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   flex-shrink: 0 !important;
-  accent-color: var(--dlb-accent) !important;
-  cursor: pointer !important;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease !important;
+}
+${drawerSelector} .usb-theme-card.is-batch-selected .usb-th-chk-box {
+  background: var(--dlb-accent) !important;
+  border-color: var(--dlb-accent) !important;
+  color: var(--dlb-accent-fg) !important;
 }
 ${drawerSelector} .usb-theme-exp-btn {
   width: 26px !important;
@@ -308,20 +326,31 @@ ${drawerSelector} .usb-th-color-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   gap: 6px !important;
 }
-${drawerSelector} .usb-th-color-item {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 4px !important;
-  padding: 6px 7px !important;
-  border-radius: 8px !important;
-  border: 1px solid var(--dlb-border) !important;
-  background: var(--dlb-surface) !important;
-}
-${drawerSelector} .usb-th-color-head {
+${drawerSelector} .usb-th-color-btn {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 5px !important;
+  gap: 6px !important;
+  width: 100% !important;
+  padding: 7px 8px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--dlb-border) !important;
+  background: var(--dlb-surface) !important;
+  color: var(--dlb-ink) !important;
+  cursor: pointer !important;
+  text-align: left !important;
+  transition: border-color 0.14s ease, background-color 0.14s ease !important;
+}
+${drawerSelector} .usb-th-color-btn:hover {
+  border-color: var(--dlb-border-strong) !important;
+  background: var(--dlb-card) !important;
+}
+${drawerSelector} .usb-th-color-info {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
 }
 ${drawerSelector} .usb-th-color-label {
   font-size: 10.5px !important;
@@ -331,34 +360,27 @@ ${drawerSelector} .usb-th-color-label {
   text-overflow: ellipsis !important;
   white-space: nowrap !important;
 }
-${drawerSelector} .usb-th-color-pick {
-  width: 22px !important;
-  height: 18px !important;
-  padding: 0 !important;
-  border: 1px solid var(--dlb-border-strong) !important;
-  border-radius: 4px !important;
-  background: transparent !important;
-  cursor: pointer !important;
-  flex-shrink: 0 !important;
-}
-${drawerSelector} .usb-th-color-alpha-row {
-  display: flex !important;
-  align-items: center !important;
-  gap: 4px !important;
-}
-${drawerSelector} .usb-th-color-alpha {
-  flex: 1 1 auto !important;
-  min-width: 0 !important;
-  height: 4px !important;
-  accent-color: var(--dlb-accent) !important;
-  cursor: pointer !important;
-}
-${drawerSelector} .usb-th-color-alpha-val {
+${drawerSelector} .usb-th-color-code {
   font-size: 9.5px !important;
   color: var(--dlb-ink-muted) !important;
-  min-width: 28px !important;
-  text-align: right !important;
-  font-variant-numeric: tabular-nums !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+${drawerSelector} .usb-th-swatch-wrap {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--dlb-border-strong) !important;
+  background: ${CHECKER_BG} !important;
+  overflow: hidden !important;
+  flex-shrink: 0 !important;
+  position: relative !important;
+}
+${drawerSelector} .usb-th-swatch-fill {
+  position: absolute !important;
+  inset: 0 !important;
 }
 ${drawerSelector} .usb-th-range-list {
   display: flex !important;
@@ -408,7 +430,236 @@ ${drawerSelector} .usb-th-panel-foot-r {
   margin-left: auto !important;
 }
 
-/* 全屏 CSS 编辑器（防高透明美化透底 + 严格跟随调色盘并支持实色垫底） */
+/* =========================================================================
+   自定义美化取色弹窗（跟随调色盘 + 自动检测透明通道黑白实底兜底）
+   ========================================================================= */
+#${TH_COLOR_MODAL_ID} {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483050 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 16px !important;
+  background: rgba(0, 0, 0, 0.45) !important;
+  isolation: isolate !important;
+  box-sizing: border-box !important;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-card {
+  width: 100% !important;
+  max-width: 326px !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--th-fs-border-strong, #CFCBC0) !important;
+  background: var(--th-fs-bg, #FFFFFF) !important;
+  background-color: var(--th-fs-bg, #FFFFFF) !important;
+  color: var(--th-fs-ink, #1A1A1A) !important;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28) !important;
+  padding: 14px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  box-sizing: border-box !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-title {
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: var(--th-fs-ink, #1A1A1A) !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-close {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--th-fs-border, #DCD8CE) !important;
+  background: var(--th-fs-surface, #F0EFEA) !important;
+  color: var(--th-fs-ink-sub, #54524C) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  flex-shrink: 0 !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-sv {
+  position: relative !important;
+  width: 100% !important;
+  height: 152px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--th-fs-border-strong, #CFCBC0) !important;
+  overflow: hidden !important;
+  cursor: crosshair !important;
+  touch-action: none !important;
+  user-select: none !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-sv-white {
+  position: absolute !important;
+  inset: 0 !important;
+  background: linear-gradient(to right, #FFFFFF, rgba(255,255,255,0)) !important;
+  pointer-events: none !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-sv-black {
+  position: absolute !important;
+  inset: 0 !important;
+  background: linear-gradient(to top, #000000, rgba(0,0,0,0)) !important;
+  pointer-events: none !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-sv-thumb {
+  position: absolute !important;
+  width: 14px !important;
+  height: 14px !important;
+  border-radius: 50% !important;
+  border: 2px solid #FFFFFF !important;
+  box-shadow: 0 0 0 1.5px rgba(0,0,0,0.55), 0 2px 5px rgba(0,0,0,0.35) !important;
+  transform: translate(-50%, -50%) !important;
+  pointer-events: none !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-sliders {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-bar-wrap {
+  position: relative !important;
+  height: 16px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--th-fs-border-strong, #CFCBC0) !important;
+  overflow: visible !important;
+  cursor: pointer !important;
+  touch-action: none !important;
+  user-select: none !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-bar-bg {
+  position: absolute !important;
+  inset: 0 !important;
+  border-radius: 999px !important;
+  overflow: hidden !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-bar-hue {
+  background: linear-gradient(to right, #FF0000 0%, #FFFF00 17%, #00FF00 33%, #00FFFF 50%, #0000FF 67%, #FF00FF 83%, #FF0000 100%) !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-bar-alpha-checker {
+  background: ${CHECKER_BG} !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-bar-alpha-grad {
+  position: absolute !important;
+  inset: 0 !important;
+  border-radius: 999px !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-bar-thumb {
+  position: absolute !important;
+  top: 50% !important;
+  width: 16px !important;
+  height: 16px !important;
+  border-radius: 50% !important;
+  background: #FFFFFF !important;
+  border: 2px solid var(--th-fs-ink, #22211E) !important;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.32) !important;
+  transform: translate(-50%, -50%) !important;
+  pointer-events: none !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-preview-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 6px 8px !important;
+  border-radius: 9px !important;
+  background: var(--th-fs-surface, #F0EFEA) !important;
+  border: 1px solid var(--th-fs-border, #DCD8CE) !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-preview-sw {
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--th-fs-border-strong, #CFCBC0) !important;
+  background: ${CHECKER_BG} !important;
+  overflow: hidden !important;
+  position: relative !important;
+  flex-shrink: 0 !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-preview-fill {
+  position: absolute !important;
+  inset: 0 !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-preview-txt {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  font-size: 11px !important;
+  color: var(--th-fs-ink-sub, #54524C) !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  flex: 1 1 auto !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-inputs {
+  display: grid !important;
+  grid-template-columns: 1.7fr 1fr 1fr 1fr 1fr !important;
+  gap: 5px !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-field {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 3px !important;
+  min-width: 0 !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-in {
+  width: 100% !important;
+  height: 30px !important;
+  padding: 0 4px !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--th-fs-border-strong, #CFCBC0) !important;
+  background: var(--th-fs-card, #FFFFFF) !important;
+  color: var(--th-fs-ink, #1A1A1A) !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  font-size: 11.5px !important;
+  text-align: center !important;
+  box-sizing: border-box !important;
+  outline: none !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-in:focus {
+  border-color: var(--th-fs-accent, #2C2A26) !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-lbl {
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  color: var(--th-fs-ink-sub, #54524C) !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-foot {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  padding-top: 2px !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-btn {
+  height: 34px !important;
+  padding: 0 14px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--th-fs-border-strong, #CFCBC0) !important;
+  background: var(--th-fs-card, #FFFFFF) !important;
+  color: var(--th-fs-ink, #1A1A1A) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+}
+#${TH_COLOR_MODAL_ID} .usb-th-cp-btn.is-primary {
+  background: var(--th-fs-accent, #2C2A26) !important;
+  color: var(--th-fs-accent-fg, #FFFFFF) !important;
+  border-color: var(--th-fs-accent, #2C2A26) !important;
+}
+
+/* =========================================================================
+   全屏 CSS 编辑器（默认跟随调色盘 + 自动检测透明通道黑白实底兜底）
+   ========================================================================= */
 #${TH_FS_ID} {
   position: fixed !important;
   inset: 0 !important;
@@ -418,9 +669,9 @@ ${drawerSelector} .usb-th-panel-foot-r {
   gap: 10px !important;
   padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)) !important;
   box-sizing: border-box !important;
-  background: var(--th-fs-bg, #F5F4F0) !important;
-  background-color: var(--th-fs-bg, #F5F4F0) !important;
-  color: var(--th-fs-ink, #22211E) !important;
+  background: var(--th-fs-bg, #FFFFFF) !important;
+  background-color: var(--th-fs-bg, #FFFFFF) !important;
+  color: var(--th-fs-ink, #1A1A1A) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   isolation: isolate !important;
@@ -444,7 +695,7 @@ ${drawerSelector} .usb-th-panel-foot-r {
 #${TH_FS_ID} .usb-th-fs-title {
   font-size: 14.5px !important;
   font-weight: 700 !important;
-  color: var(--th-fs-ink, #22211E) !important;
+  color: var(--th-fs-ink, #1A1A1A) !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
   white-space: nowrap !important;
@@ -454,63 +705,11 @@ ${drawerSelector} .usb-th-panel-foot-r {
   font-weight: 600 !important;
   padding: 2px 8px !important;
   border-radius: 999px !important;
-  background: var(--th-fs-surface, #EAE8E2) !important;
+  background: var(--th-fs-surface, #F0EFEA) !important;
   border: 1px solid var(--th-fs-border, #DCD8CE) !important;
   color: var(--th-fs-ink-sub, #54524C) !important;
   white-space: nowrap !important;
   flex-shrink: 0 !important;
-}
-#${TH_FS_ID} .usb-th-fs-backdrop-bar {
-  display: flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  flex-wrap: wrap !important;
-  flex-shrink: 0 !important;
-  padding: 6px 10px !important;
-  border-radius: 9px !important;
-  background: var(--th-fs-surface, #EAE8E2) !important;
-  border: 1px solid var(--th-fs-border, #DCD8CE) !important;
-}
-#${TH_FS_ID} .usb-th-fs-backdrop-label {
-  font-size: 11px !important;
-  font-weight: 600 !important;
-  color: var(--th-fs-ink-sub, #54524C) !important;
-  margin-right: 2px !important;
-}
-#${TH_FS_ID} .usb-th-fs-sw {
-  height: 24px !important;
-  padding: 0 8px !important;
-  border-radius: 6px !important;
-  border: 1px solid var(--th-fs-border-strong, #CFCBC0) !important;
-  background: var(--th-fs-card, #FFFFFF) !important;
-  color: var(--th-fs-ink, #22211E) !important;
-  font-size: 11px !important;
-  font-weight: 600 !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 5px !important;
-  cursor: pointer !important;
-}
-#${TH_FS_ID} .usb-th-fs-sw.is-active {
-  background: var(--th-fs-accent, #2C2A26) !important;
-  color: var(--th-fs-accent-fg, #FFFFFF) !important;
-  border-color: var(--th-fs-accent, #2C2A26) !important;
-}
-#${TH_FS_ID} .usb-th-fs-dot {
-  width: 10px !important;
-  height: 10px !important;
-  border-radius: 50% !important;
-  border: 1px solid rgba(128,128,128,0.45) !important;
-  flex-shrink: 0 !important;
-}
-#${TH_FS_ID} .usb-th-fs-color-in {
-  width: 24px !important;
-  height: 24px !important;
-  padding: 0 !important;
-  border-radius: 6px !important;
-  border: 1px solid var(--th-fs-border-strong, #CFCBC0) !important;
-  background: transparent !important;
-  cursor: pointer !important;
 }
 #${TH_FS_ID} .usb-th-fs-ta {
   flex: 1 1 auto !important;
@@ -522,7 +721,7 @@ ${drawerSelector} .usb-th-panel-foot-r {
   border: 1px solid var(--th-fs-border-strong, #CFCBC0) !important;
   background: var(--th-fs-card, #FFFFFF) !important;
   background-color: var(--th-fs-card, #FFFFFF) !important;
-  color: var(--th-fs-ink, #22211E) !important;
+  color: var(--th-fs-ink, #1A1A1A) !important;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
   font-size: 13px !important;
   line-height: 1.6 !important;
@@ -557,7 +756,7 @@ ${drawerSelector} .usb-th-panel-foot-r {
   border-radius: 9px !important;
   border: 1px solid var(--th-fs-border-strong, #CFCBC0) !important;
   background: var(--th-fs-card, #FFFFFF) !important;
-  color: var(--th-fs-ink, #22211E) !important;
+  color: var(--th-fs-ink, #1A1A1A) !important;
   font-size: 12.5px !important;
   font-weight: 600 !important;
   display: inline-flex !important;
@@ -595,7 +794,7 @@ ${drawerSelector} .usb-th-panel-foot-r {
       ensureExtStyle();
 
       // =========================================================================
-      // 元数据持久化（排序方式、加入先后顺序、全屏垫底色偏好）
+      // 元数据持久化（排序方式、加入先后顺序）
       // =========================================================================
       async function loadThemeMeta() {
         if (metaLoaded) return;
@@ -616,7 +815,6 @@ ${drawerSelector} .usb-th-panel-foot-r {
           if (SORT_OPTIONS.some((o) => o.key === raw.sortMode)) TSTATE.sortMode = raw.sortMode;
           if (raw.orderMap && typeof raw.orderMap === 'object') TSTATE.orderMap = { ...raw.orderMap };
           if (Number.isFinite(Number(raw.nextSeq)) && Number(raw.nextSeq) > 0) TSTATE.nextSeq = Number(raw.nextSeq);
-          if (typeof raw.fsBackdrop === 'string' && raw.fsBackdrop.trim()) TSTATE.fsBackdrop = raw.fsBackdrop.trim();
         }
       }
 
@@ -625,7 +823,6 @@ ${drawerSelector} .usb-th-panel-foot-r {
           sortMode: TSTATE.sortMode,
           orderMap: TSTATE.orderMap,
           nextSeq: TSTATE.nextSeq,
-          fsBackdrop: TSTATE.fsBackdrop,
         };
         try {
           if (IDB && typeof IDB.set === 'function') {
@@ -657,12 +854,12 @@ ${drawerSelector} .usb-th-panel-foot-r {
       }
 
       // =========================================================================
-      // 颜色解析与全屏防透底实色合成（与仓库 Palette 调色盘共通）
+      // 颜色数学 & 自动透明通道检测 + 调色盘/黑白实底合成
       // =========================================================================
       function parseRgbaLocal(raw) {
         const s = String(raw || '').trim();
         if (!s || s === 'transparent' || s === 'none') return null;
-        const hexM = s.match(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/);
+        const hexM = s.match(/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/);
         if (hexM) {
           let code = hexM[1];
           if (code.length === 3 || code.length === 4) {
@@ -694,11 +891,51 @@ ${drawerSelector} .usb-th-panel-foot-r {
         return `#${to2(r)}${to2(g)}${to2(b)}`.toUpperCase();
       }
 
-      function formatRgbaString(hex, alpha) {
-        const p = parseRgbaLocal(hex) || { r: 255, g: 255, b: 255, a: 1 };
-        const a = Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : p.a));
+      function rgbToHsv(r, g, b) {
+        const rn = r / 255;
+        const gn = g / 255;
+        const bn = b / 255;
+        const max = Math.max(rn, gn, bn);
+        const min = Math.min(rn, gn, bn);
+        const d = max - min;
+        let hVal = 0;
+        if (d !== 0) {
+          if (max === rn) hVal = ((gn - bn) / d) % 6;
+          else if (max === gn) hVal = (bn - rn) / d + 2;
+          else hVal = (rn - gn) / d + 4;
+          hVal *= 60;
+          if (hVal < 0) hVal += 360;
+        }
+        const sVal = max === 0 ? 0 : d / max;
+        return { h: hVal, s: sVal, v: max };
+      }
+
+      function hsvToRgb(hDeg, s, v) {
+        const hNorm = ((hDeg % 360) + 360) % 360;
+        const c = v * s;
+        const x = c * (1 - Math.abs(((hNorm / 60) % 2) - 1));
+        const m = v - c;
+        let rn = 0; let gn = 0; let bn = 0;
+        if (hNorm < 60) { rn = c; gn = x; bn = 0; }
+        else if (hNorm < 120) { rn = x; gn = c; bn = 0; }
+        else if (hNorm < 180) { rn = 0; gn = c; bn = x; }
+        else if (hNorm < 240) { rn = 0; gn = x; bn = c; }
+        else if (hNorm < 300) { rn = x; gn = 0; bn = c; }
+        else { rn = c; gn = 0; bn = x; }
+        return {
+          r: Math.round((rn + m) * 255),
+          g: Math.round((gn + m) * 255),
+          b: Math.round((bn + m) * 255),
+        };
+      }
+
+      function formatRgbaFromParts(r, g, b, alpha) {
+        const cr = Math.max(0, Math.min(255, Math.round(r)));
+        const cg = Math.max(0, Math.min(255, Math.round(g)));
+        const cb = Math.max(0, Math.min(255, Math.round(b)));
+        const a = Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 1));
         const aStr = a >= 0.995 ? '1' : String(Math.round(a * 100) / 100);
-        return `rgba(${p.r}, ${p.g}, ${p.b}, ${aStr})`;
+        return `rgba(${cr}, ${cg}, ${cb}, ${aStr})`;
       }
 
       function luminanceLocal(hexOrCss) {
@@ -714,29 +951,11 @@ ${drawerSelector} .usb-th-panel-foot-r {
           const n = v / 255;
           return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4);
         });
-        return 0.2126 * r + 0.7152 * g + 0.722 * 0 + 0.0722 * b;
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
       }
 
-      function shiftHexLightness(hex, delta) {
-        const p = parseRgbaLocal(hex);
-        if (!p) return hex;
-        const clamp255 = (v) => Math.max(0, Math.min(255, Math.round(v)));
-        return rgbToHexLocal(clamp255(p.r + delta), clamp255(p.g + delta), clamp255(p.b + delta));
-      }
-
-      function flattenToOpaqueHex(rawColor, fallbackHex, isDarkBackdrop = false) {
-        const parsed = parseRgbaLocal(rawColor);
-        if (!parsed || parsed.a < 0.08) return fallbackHex;
-        if (parsed.a >= 0.99) return rgbToHexLocal(parsed.r, parsed.g, parsed.b);
-        const base = isDarkBackdrop ? { r: 28, g: 28, b: 32 } : { r: 245, g: 244, b: 240 };
-        const a = parsed.a;
-        const r = parsed.r * a + base.r * (1 - a);
-        const g = parsed.g * a + base.g * (1 - a);
-        const b = parsed.b * a + base.b * (1 - a);
-        return rgbToHexLocal(r, g, b);
-      }
-
-      function resolveOpaquePaletteTheme(customBackdropHex) {
+      // 自动检查 alpha 通道：实色直接沿用调色盘；透明/半透明则自动用黑/白实底垫底
+      function resolveOpaquePaletteTheme() {
         const drawerEl = api.drawer || (DRAWER_ID ? doc.getElementById(DRAWER_ID) : null);
         const readDrawerVar = (name) => {
           if (!drawerEl) return '';
@@ -778,96 +997,102 @@ ${drawerSelector} .usb-th-panel-foot-r {
           blurTintRaw = win.getComputedStyle(doc.documentElement).getPropertyValue('--SmartThemeBlurTintColor').trim();
         } catch (_) {}
 
-        const rawInk = readDrawerVar('--dlb-ink') || (palColors && palColors.textMain) || '#22211E';
+        const rawInk = readDrawerVar('--dlb-ink') || (palColors && palColors.textMain) || '#1A1A1A';
         const likelyDark = luminanceLocal(rawInk) > 0.52;
 
-        const defaultBg = likelyDark ? '#1D1D21' : '#F5F4F0';
-        const defaultBorder = likelyDark ? '#3E3E47' : '#DDD9CE';
-        const defaultBorderStrong = likelyDark ? '#4D4D58' : '#C9C4B7';
-        const defaultAccent = likelyDark ? '#E8E6E0' : '#2C2A26';
+        // 透明美化时的纯黑白搭配垫底色
+        const monoBg = likelyDark ? '#18181B' : '#FFFFFF';
+        const monoCard = likelyDark ? '#222226' : '#FAFAFA';
+        const monoSurface = likelyDark ? '#2C2C31' : '#F2F2F4';
+        const monoBorder = likelyDark ? '#3A3A42' : '#E2E2E6';
+        const monoBorderStrong = likelyDark ? '#4E4E58' : '#CFCFD6';
+        const monoAccent = likelyDark ? '#F4F4F5' : '#18181B';
 
-        const pickSolid = (candidates, fallback) => {
+        // 检查候选色 alpha 通道：仅当不透明度足够高（>= 0.92）才直接取用；
+        // 若为透明/半透明（alpha < 0.92），则以黑白实底垫底合成或直接回退黑白实底
+        const pickSolidOrMono = (candidates, monoFallback) => {
           for (const cand of candidates) {
             const parsed = parseRgbaLocal(cand);
-            if (parsed && parsed.a >= 0.08) {
-              return flattenToOpaqueHex(cand, fallback, likelyDark);
+            if (!parsed) continue;
+            if (parsed.a >= 0.92) {
+              return rgbToHexLocal(parsed.r, parsed.g, parsed.b);
             }
+            if (parsed.a >= 0.25) {
+              const base = likelyDark ? { r: 24, g: 24, b: 27 } : { r: 255, g: 255, b: 255 };
+              const a = parsed.a;
+              return rgbToHexLocal(
+                parsed.r * a + base.r * (1 - a),
+                parsed.g * a + base.g * (1 - a),
+                parsed.b * a + base.b * (1 - a),
+              );
+            }
+            // alpha < 0.25 视为全透美化，直接采用黑白实底
+            return monoFallback;
           }
-          return fallback;
+          return monoFallback;
         };
 
-        const overrideParsed = customBackdropHex && customBackdropHex !== 'auto' ? parseRgbaLocal(customBackdropHex) : null;
-        const bg = overrideParsed
-          ? rgbToHexLocal(overrideParsed.r, overrideParsed.g, overrideParsed.b)
-          : pickSolid([
-            readDrawerVar('--dlb-bg'),
-            palColors && palColors.bg,
-            blurTintRaw,
-          ], defaultBg);
+        const bg = pickSolidOrMono([
+          readDrawerVar('--dlb-bg'),
+          palColors && palColors.bg,
+          blurTintRaw,
+        ], monoBg);
 
         const bgIsDark = luminanceLocal(bg) < 0.44;
-        const card = overrideParsed
-          ? (bgIsDark ? shiftHexLightness(bg, 10) : shiftHexLightness(bg, 8))
-          : pickSolid([
-            readDrawerVar('--dlb-card'),
-            palColors && palColors.card,
-            blurTintRaw,
-          ], bgIsDark ? '#26262C' : '#FFFFFF');
+        const card = pickSolidOrMono([
+          readDrawerVar('--dlb-card'),
+          palColors && palColors.card,
+          blurTintRaw,
+        ], bgIsDark ? '#222226' : '#FFFFFF');
 
-        const surface = overrideParsed
-          ? (bgIsDark ? shiftHexLightness(bg, 16) : shiftHexLightness(bg, -9))
-          : pickSolid([
-            readDrawerVar('--dlb-surface'),
-            palColors && palColors.surface,
-          ], bgIsDark ? '#2E2E35' : '#EDEBE6');
+        const surface = pickSolidOrMono([
+          readDrawerVar('--dlb-surface'),
+          palColors && palColors.surface,
+        ], bgIsDark ? '#2C2C31' : '#F2F2F4');
 
-        const border = overrideParsed
-          ? (bgIsDark ? shiftHexLightness(bg, 28) : shiftHexLightness(bg, -24))
-          : pickSolid([
-            readDrawerVar('--dlb-border'),
-            palColors && palColors.border,
-          ], bgIsDark ? '#3E3E47' : defaultBorder);
+        const border = pickSolidOrMono([
+          readDrawerVar('--dlb-border'),
+          palColors && palColors.border,
+        ], bgIsDark ? '#3A3A42' : monoBorder);
 
-        const borderStrong = overrideParsed
-          ? (bgIsDark ? shiftHexLightness(bg, 42) : shiftHexLightness(bg, -40))
-          : pickSolid([
-            readDrawerVar('--dlb-border-strong'),
-            readDrawerVar('--dlb-border'),
-            palColors && palColors.border,
-          ], bgIsDark ? '#4D4D58' : defaultBorderStrong);
+        const borderStrong = pickSolidOrMono([
+          readDrawerVar('--dlb-border-strong'),
+          readDrawerVar('--dlb-border'),
+          palColors && palColors.border,
+        ], bgIsDark ? '#4E4E58' : monoBorderStrong);
 
-        let ink = pickSolid([
+        let ink = pickSolidOrMono([
           readDrawerVar('--dlb-ink'),
           palColors && palColors.textMain,
-        ], bgIsDark ? '#F1F0EB' : '#22211E');
+        ], bgIsDark ? '#F4F4F5' : '#18181B');
         const finalInkLum = luminanceLocal(ink);
-        if (bgIsDark && finalInkLum < 0.42) ink = '#F1F0EB';
-        if (!bgIsDark && finalInkLum > 0.58) ink = '#22211E';
+        if (bgIsDark && finalInkLum < 0.42) ink = '#F4F4F5';
+        if (!bgIsDark && finalInkLum > 0.58) ink = '#18181B';
 
-        let inkSub = pickSolid([
+        let inkSub = pickSolidOrMono([
           readDrawerVar('--dlb-ink-sub'),
           palColors && palColors.textSub,
-        ], bgIsDark ? '#B9B7B0' : '#585650');
+        ], bgIsDark ? '#B4B4BC' : '#55555E');
         const subLum = luminanceLocal(inkSub);
-        if (bgIsDark && subLum < 0.30) inkSub = '#B9B7B0';
-        if (!bgIsDark && subLum > 0.72) inkSub = '#585650';
+        if (bgIsDark && subLum < 0.30) inkSub = '#B4B4BC';
+        if (!bgIsDark && subLum > 0.72) inkSub = '#55555E';
 
-        let accent = pickSolid([
+        let accent = pickSolidOrMono([
           readDrawerVar('--dlb-accent'),
           palColors && palColors.accent,
-        ], bgIsDark ? '#E8E6E0' : defaultAccent);
+        ], bgIsDark ? '#F4F4F5' : monoAccent);
         const accLum = luminanceLocal(accent);
-        if (bgIsDark && accLum < 0.25) accent = '#E8E6E0';
-        if (!bgIsDark && accLum > 0.80) accent = '#2C2A26';
+        if (bgIsDark && accLum < 0.25) accent = '#F4F4F5';
+        if (!bgIsDark && accLum > 0.80) accent = '#18181B';
 
-        const accentFg = luminanceLocal(accent) > 0.54 ? '#1A1917' : '#FFFFFF';
+        const accentFg = luminanceLocal(accent) > 0.54 ? '#18181B' : '#FFFFFF';
 
         return { bg, card, surface, border, borderStrong, ink, inkSub, accent, accentFg };
       }
 
-      function applyOpaqueThemeToFs(wrap, backdropPref) {
-        if (!wrap) return;
-        const t = resolveOpaquePaletteTheme(backdropPref ?? TSTATE.fsBackdrop);
+      function applyOpaqueVarsToEl(el, setOwnBg = false) {
+        if (!el) return;
+        const t = resolveOpaquePaletteTheme();
         const pairs = [
           ['--th-fs-bg', t.bg],
           ['--th-fs-card', t.card],
@@ -879,10 +1104,18 @@ ${drawerSelector} .usb-th-panel-foot-r {
           ['--th-fs-accent', t.accent],
           ['--th-fs-accent-fg', t.accentFg],
         ];
-        pairs.forEach(([k, v]) => wrap.style.setProperty(k, v, 'important'));
-        wrap.style.setProperty('background', t.bg, 'important');
-        wrap.style.setProperty('background-color', t.bg, 'important');
-        wrap.style.setProperty('color', t.ink, 'important');
+        pairs.forEach(([k, v]) => el.style.setProperty(k, v, 'important'));
+        if (setOwnBg) {
+          el.style.setProperty('background', t.bg, 'important');
+          el.style.setProperty('background-color', t.bg, 'important');
+          el.style.setProperty('color', t.ink, 'important');
+        }
+      }
+
+      function syncBatchBarOpaqueBg() {
+        if (!batchBar) return;
+        const t = resolveOpaquePaletteTheme();
+        batchBar.style.setProperty('--usb-th-batch-bg', t.card, 'important');
       }
 
       function closeCssFullscreenEditor() {
@@ -893,6 +1126,252 @@ ${drawerSelector} .usb-th-panel-foot-r {
           win.removeEventListener('keydown', activeFsKeydownHandler, true);
           activeFsKeydownHandler = null;
         }
+      }
+
+      function closeStyledColorPickerModal() {
+        const prev = doc.getElementById(TH_COLOR_MODAL_ID);
+        if (prev) prev.remove();
+        activeColorModal = null;
+        if (activeColorKeydownHandler) {
+          win.removeEventListener('keydown', activeColorKeydownHandler, true);
+          activeColorKeydownHandler = null;
+        }
+      }
+
+      // =========================================================================
+      // 自定义美化取色弹窗（HSV 调色板 + 透明度 + Hex/RGB 输入，打开时不自动弹输入法）
+      // =========================================================================
+      function openStyledColorPickerModal(titleText, initialColorStr, onConfirm) {
+        ensureExtStyle();
+        closeStyledColorPickerModal();
+
+        const initParsed = parseRgbaLocal(initialColorStr) || { r: 34, g: 33, b: 30, a: 1 };
+        const initHsv = rgbToHsv(initParsed.r, initParsed.g, initParsed.b);
+        const state = {
+          h: initHsv.h,
+          s: initHsv.s,
+          v: initHsv.v,
+          a: initParsed.a,
+        };
+
+        const overlay = h('div');
+        overlay.id = TH_COLOR_MODAL_ID;
+        applyOpaqueVarsToEl(overlay, false);
+        overlay.addEventListener('click', (e) => {
+          if (e.target === overlay) closeStyledColorPickerModal();
+        });
+
+        const card = h('div', 'usb-th-cp-card');
+        card.addEventListener('click', (e) => e.stopPropagation());
+
+        const head = h('div', 'usb-th-cp-head');
+        head.append(h('div', 'usb-th-cp-title', titleText));
+        const closeBtn = h('button', 'usb-th-cp-close');
+        closeBtn.type = 'button';
+        closeBtn.title = '关闭';
+        closeBtn.innerHTML = ICONS.close || '✕';
+        closeBtn.addEventListener('click', closeStyledColorPickerModal);
+        head.append(closeBtn);
+
+        // 2D 饱和度 / 明度面板
+        const svBox = h('div', 'usb-th-cp-sv');
+        const svWhite = h('div', 'usb-th-cp-sv-white');
+        const svBlack = h('div', 'usb-th-cp-sv-black');
+        const svThumb = h('div', 'usb-th-cp-sv-thumb');
+        svBox.append(svWhite, svBlack, svThumb);
+
+        // 色相条 + 透明度条
+        const slidersWrap = h('div', 'usb-th-cp-sliders');
+
+        const hueWrap = h('div', 'usb-th-cp-bar-wrap');
+        const hueBg = h('div', 'usb-th-cp-bar-bg usb-th-cp-bar-hue');
+        const hueThumb = h('div', 'usb-th-cp-bar-thumb');
+        hueWrap.append(hueBg, hueThumb);
+
+        const alphaWrap = h('div', 'usb-th-cp-bar-wrap');
+        const alphaChecker = h('div', 'usb-th-cp-bar-bg usb-th-cp-bar-alpha-checker');
+        const alphaGrad = h('div', 'usb-th-cp-bar-alpha-grad');
+        const alphaThumb = h('div', 'usb-th-cp-bar-thumb');
+        alphaChecker.append(alphaGrad);
+        alphaWrap.append(alphaChecker, alphaThumb);
+        slidersWrap.append(hueWrap, alphaWrap);
+
+        // 实时预览条
+        const previewRow = h('div', 'usb-th-cp-preview-row');
+        const previewSw = h('div', 'usb-th-cp-preview-sw');
+        const previewFill = h('div', 'usb-th-cp-preview-fill');
+        previewSw.append(previewFill);
+        const previewTxt = h('div', 'usb-th-cp-preview-txt');
+        previewRow.append(previewSw, previewTxt);
+
+        // Hex / R / G / B / A(%) 输入框（禁止自动聚焦，避免移动端自动弹输入法）
+        const inputsGrid = h('div', 'usb-th-cp-inputs');
+        const makeInputField = (lbl, opts = {}) => {
+          const wrap = h('div', 'usb-th-cp-field');
+          const inp = h('input', 'usb-th-cp-in');
+          inp.type = 'text';
+          inp.autocomplete = 'off';
+          inp.spellcheck = false;
+          if (opts.inputMode) inp.setAttribute('inputmode', opts.inputMode);
+          if (opts.maxLength) inp.maxLength = opts.maxLength;
+          inp.addEventListener('keydown', (e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') inp.blur();
+          });
+          wrap.append(inp, h('span', 'usb-th-cp-lbl', lbl));
+          inputsGrid.append(wrap);
+          return inp;
+        };
+
+        const hexIn = makeInputField('Hex (#)', { maxLength: 32 });
+        const rIn = makeInputField('R', { inputMode: 'numeric', maxLength: 3 });
+        const gIn = makeInputField('G', { inputMode: 'numeric', maxLength: 3 });
+        const bIn = makeInputField('B', { inputMode: 'numeric', maxLength: 3 });
+        const aIn = makeInputField('A%', { inputMode: 'numeric', maxLength: 3 });
+
+        const syncUI = (skipInputEl = null) => {
+          const rgb = hsvToRgb(state.h, state.s, state.v);
+          const hex = rgbToHexLocal(rgb.r, rgb.g, rgb.b);
+          const rgbaStr = formatRgbaFromParts(rgb.r, rgb.g, rgb.b, state.a);
+
+          svBox.style.setProperty('background-color', `hsl(${Math.round(state.h)}, 100%, 50%)`, 'important');
+          svThumb.style.left = `${(state.s * 100).toFixed(2)}%`;
+          svThumb.style.top = `${((1 - state.v) * 100).toFixed(2)}%`;
+
+          hueThumb.style.left = `${((state.h / 360) * 100).toFixed(2)}%`;
+          alphaThumb.style.left = `${(state.a * 100).toFixed(2)}%`;
+          alphaGrad.style.background = `linear-gradient(to right, rgba(${rgb.r},${rgb.g},${rgb.b},0), rgba(${rgb.r},${rgb.g},${rgb.b},1))`;
+
+          previewFill.style.background = rgbaStr;
+          previewTxt.textContent = rgbaStr;
+
+          if (skipInputEl !== hexIn) hexIn.value = hex;
+          if (skipInputEl !== rIn) rIn.value = String(rgb.r);
+          if (skipInputEl !== gIn) gIn.value = String(rgb.g);
+          if (skipInputEl !== bIn) bIn.value = String(rgb.b);
+          if (skipInputEl !== aIn) aIn.value = String(Math.round(state.a * 100));
+        };
+
+        // 指针拖动绑定工具
+        const bindDrag = (el, onPoint) => {
+          let dragging = false;
+          const handleMove = (e) => {
+            const rect = el.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+            onPoint(x, y);
+          };
+          el.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            dragging = true;
+            try { el.setPointerCapture(e.pointerId); } catch (_) {}
+            handleMove(e);
+          });
+          el.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            e.preventDefault();
+            handleMove(e);
+          });
+          const endDrag = (e) => {
+            if (!dragging) return;
+            dragging = false;
+            try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+          };
+          el.addEventListener('pointerup', endDrag);
+          el.addEventListener('pointercancel', endDrag);
+        };
+
+        bindDrag(svBox, (x, y) => {
+          state.s = x;
+          state.v = 1 - y;
+          syncUI();
+        });
+        bindDrag(hueWrap, (x) => {
+          state.h = Math.max(0, Math.min(359.9, x * 360));
+          syncUI();
+        });
+        bindDrag(alphaWrap, (x) => {
+          state.a = Math.round(x * 100) / 100;
+          syncUI();
+        });
+
+        // Hex / rgb() / rgba() 输入解析
+        const applyHexOrCssInput = () => {
+          const parsed = parseRgbaLocal(hexIn.value);
+          if (!parsed) return;
+          const hsv = rgbToHsv(parsed.r, parsed.g, parsed.b);
+          state.h = hsv.h;
+          state.s = hsv.s;
+          state.v = hsv.v;
+          if (/rgba?\(/i.test(hexIn.value) || /^#?[0-9a-fA-F]{8}$/.test(hexIn.value.trim()) || /^#?[0-9a-fA-F]{4}$/.test(hexIn.value.trim())) {
+            state.a = parsed.a;
+          }
+          syncUI(hexIn);
+        };
+        hexIn.addEventListener('input', applyHexOrCssInput);
+        hexIn.addEventListener('blur', () => syncUI());
+
+        // R / G / B 数值输入
+        const applyRgbInputs = (srcEl) => {
+          const clampByte = (v, fb) => {
+            const n = parseInt(String(v).trim(), 10);
+            return Number.isFinite(n) ? Math.max(0, Math.min(255, n)) : fb;
+          };
+          const cur = hsvToRgb(state.h, state.s, state.v);
+          const nr = clampByte(rIn.value, cur.r);
+          const ng = clampByte(gIn.value, cur.g);
+          const nb = clampByte(bIn.value, cur.b);
+          const hsv = rgbToHsv(nr, ng, nb);
+          state.h = hsv.h;
+          state.s = hsv.s;
+          state.v = hsv.v;
+          syncUI(srcEl);
+        };
+        [rIn, gIn, bIn].forEach((el) => {
+          el.addEventListener('input', () => applyRgbInputs(el));
+          el.addEventListener('blur', () => syncUI());
+        });
+
+        aIn.addEventListener('input', () => {
+          const n = parseInt(String(aIn.value).trim(), 10);
+          if (!Number.isFinite(n)) return;
+          state.a = Math.max(0, Math.min(100, n)) / 100;
+          syncUI(aIn);
+        });
+        aIn.addEventListener('blur', () => syncUI());
+
+        // 底部按钮
+        const foot = h('div', 'usb-th-cp-foot');
+        const cancelBtn = h('button', 'usb-th-cp-btn', '取消');
+        cancelBtn.type = 'button';
+        cancelBtn.addEventListener('click', closeStyledColorPickerModal);
+
+        const okBtn = h('button', 'usb-th-cp-btn is-primary', '确定');
+        okBtn.type = 'button';
+        okBtn.addEventListener('click', () => {
+          const rgb = hsvToRgb(state.h, state.s, state.v);
+          const rgbaStr = formatRgbaFromParts(rgb.r, rgb.g, rgb.b, state.a);
+          closeStyledColorPickerModal();
+          if (typeof onConfirm === 'function') onConfirm(rgbaStr);
+        });
+        foot.append(cancelBtn, okBtn);
+
+        card.append(head, svBox, slidersWrap, previewRow, inputsGrid, foot);
+        overlay.append(card);
+        doc.body.appendChild(overlay);
+        activeColorModal = overlay;
+
+        syncUI();
+
+        activeColorKeydownHandler = (e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            closeStyledColorPickerModal();
+          }
+        };
+        win.addEventListener('keydown', activeColorKeydownHandler, true);
       }
 
       // =========================================================================
@@ -986,7 +1465,6 @@ ${drawerSelector} .usb-th-panel-foot-r {
         const EventCtor = (win && typeof win.Event === 'function') ? win.Event : Event;
         const CustomEventCtor = (win && typeof win.CustomEvent === 'function') ? win.CustomEvent : CustomEvent;
 
-        // 1. 同步颜色变量与酒馆原生 ColorPicker
         NATIVE_COLOR_FIELDS.forEach((f) => {
           if (edits[f.key] === undefined) return;
           const val = String(edits[f.key]);
@@ -1001,7 +1479,6 @@ ${drawerSelector} .usb-th-panel-foot-r {
           }
         });
 
-        // 2. 同步滑块变量（字体大小、模糊强度、阴影宽度、聊天区宽度）
         NATIVE_RANGE_FIELDS.forEach((f) => {
           if (edits[f.key] === undefined) return;
           const num = Number(edits[f.key]);
@@ -1025,7 +1502,6 @@ ${drawerSelector} .usb-th-panel-foot-r {
           }
         });
 
-        // 3. 同步 Custom CSS 到 #customCSS 与 <style id="custom-style">
         if (edits.custom_css !== undefined) {
           const cssStr = String(edits.custom_css);
           if (pus) pus.custom_css = cssStr;
@@ -1059,12 +1535,10 @@ ${drawerSelector} .usb-th-panel-foot-r {
       async function saveAndSyncThemeEdits(themeName, baseObj, edits) {
         const curTheme = getRawCurrentThemeName();
         const isCurrent = themeName === curTheme;
-
         const merged = { ...(baseObj || {}), ...edits, name: themeName };
 
         if (isCurrent) {
           applyEditsToActiveSillyTavern(edits);
-          // 优先触发酒馆原生更新按钮，同时更新酒馆内存 themes[] 与后端 themes/*.json
           const nativeUpdateBtn = doc.getElementById('ui-preset-update-button');
           if (nativeUpdateBtn) {
             try {
@@ -1088,7 +1562,7 @@ ${drawerSelector} .usb-th-panel-foot-r {
       }
 
       // =========================================================================
-      // 全屏 CSS 编辑器弹窗（共通调色盘 + 实色垫底）
+      // 全屏 CSS 编辑器弹窗（自动跟随调色盘，检测透明通道自动黑白实底兜底）
       // =========================================================================
       function openCssFullscreenEditor(themeName, initialCss, opts = {}) {
         ensureExtStyle();
@@ -1098,7 +1572,7 @@ ${drawerSelector} .usb-th-panel-foot-r {
         const isCur = themeName === getRawCurrentThemeName();
         const wrap = h('div');
         wrap.id = TH_FS_ID;
-        applyOpaqueThemeToFs(wrap, TSTATE.fsBackdrop);
+        applyOpaqueVarsToEl(wrap, true);
 
         const head = h('div', 'usb-th-fs-head');
         const titleWrap = h('div', 'usb-th-fs-title-wrap');
@@ -1108,54 +1582,6 @@ ${drawerSelector} .usb-th-panel-foot-r {
         );
         const statPill = h('span', 'usb-th-fs-pill');
         head.append(titleWrap, statPill);
-
-        // 垫底色选择栏（跟随仓库调色盘实底，或自定义不透明实色垫底）
-        const backdropBar = h('div', 'usb-th-fs-backdrop-bar');
-        backdropBar.append(h('span', 'usb-th-fs-backdrop-label', '垫底色'));
-
-        const swButtons = [];
-        const customColorIn = h('input', 'usb-th-fs-color-in');
-        customColorIn.type = 'color';
-        customColorIn.title = '自定义垫底颜色';
-        const curSolid = resolveOpaquePaletteTheme(TSTATE.fsBackdrop).bg;
-        customColorIn.value = curSolid;
-
-        const refreshBackdropUI = () => {
-          swButtons.forEach(({ key, btn }) => {
-            btn.classList.toggle('is-active', TSTATE.fsBackdrop === key);
-          });
-          customColorIn.value = resolveOpaquePaletteTheme(TSTATE.fsBackdrop).bg;
-          applyOpaqueThemeToFs(wrap, TSTATE.fsBackdrop);
-        };
-
-        FS_BACKDROP_PRESETS.forEach((pr) => {
-          const btn = h('button', 'usb-th-fs-sw' + (TSTATE.fsBackdrop === pr.key ? ' is-active' : ''));
-          btn.type = 'button';
-          if (pr.hex) {
-            const dot = h('span', 'usb-th-fs-dot');
-            dot.style.background = pr.hex;
-            btn.append(dot);
-          }
-          btn.append(h('span', null, pr.label));
-          btn.addEventListener('click', () => {
-            TSTATE.fsBackdrop = pr.key;
-            refreshBackdropUI();
-            saveThemeMeta();
-          });
-          swButtons.push({ key: pr.key, btn });
-          backdropBar.append(btn);
-        });
-
-        customColorIn.addEventListener('input', () => {
-          TSTATE.fsBackdrop = customColorIn.value.toUpperCase();
-          refreshBackdropUI();
-        });
-        customColorIn.addEventListener('change', () => {
-          TSTATE.fsBackdrop = customColorIn.value.toUpperCase();
-          refreshBackdropUI();
-          saveThemeMeta();
-        });
-        backdropBar.append(customColorIn);
 
         const ta = h('textarea', 'usb-th-fs-ta');
         ta.spellcheck = false;
@@ -1225,7 +1651,7 @@ ${drawerSelector} .usb-th-panel-foot-r {
         footR.append(cancelBtn, saveBtn);
         foot.append(copyBtn, footR);
 
-        wrap.append(head, backdropBar, ta, foot);
+        wrap.append(head, ta, foot);
         doc.body.appendChild(wrap);
         activeFsOverlay = wrap;
 
@@ -1238,11 +1664,10 @@ ${drawerSelector} .usb-th-panel-foot-r {
           }
         };
         win.addEventListener('keydown', activeFsKeydownHandler, true);
-        win.setTimeout(() => { try { ta.focus(); } catch (_) {} }, 30);
       }
 
       // =========================================================================
-      // 主界面结构
+      // 主界面结构（批量操作栏放在列表最底部并吸底，平常隐藏）
       // =========================================================================
       const paneThemes = h('div', 'dlb-pane');
 
@@ -1270,7 +1695,6 @@ ${drawerSelector} .usb-th-panel-foot-r {
       themeGrpMgrBtn.addEventListener('click', openThemeGroupsManagerPopup);
       themesTop.append(themeSearchIn, themeRandBtn, themeGrpMgrBtn);
 
-      // 排序 + 批量选择控制栏
       const themesCtrlRow = h('div', 'usb-th-ctrl-row');
       const sortSelect = h('select', 'usb-th-sort-select');
       sortSelect.title = '美化列表排序方式';
@@ -1301,7 +1725,6 @@ ${drawerSelector} .usb-th-panel-foot-r {
       });
       themesCtrlRow.append(sortSelect, batchToggleBtn);
 
-      // 分组筛选条
       const themesGroupRow = h('div', 'usb-hscroll-row');
       const themesGroupMenuBtn = h('button', 'usb-hscroll-menu-btn');
       themesGroupMenuBtn.type = 'button';
@@ -1316,12 +1739,63 @@ ${drawerSelector} .usb-th-panel-foot-r {
       themesGroupPopover.addEventListener('click', (e) => e.stopPropagation());
       themesGroupRow.append(themesGroupMenuBtn, themesGroupStrip, themesGroupPopover);
 
-      // 批量操作栏（批量模式下显示）
-      const batchBar = h('div', 'usb-th-batch-bar');
-      batchBar.style.display = 'none';
-
       const themesList = h('ul', 'usb-theme-list');
-      paneThemes.append(themesTop, themesCtrlRow, themesGroupRow, batchBar, themesList);
+
+      // 底部吸底批量操作栏（仅在 batchMode 为 true 时可见）
+      const batchBar = h('div', 'usb-th-batch-bar is-hidden');
+      const batchInfoEl = h('div', 'usb-th-batch-info', '已选 0 项');
+      const batchActsEl = h('div', 'usb-th-batch-acts');
+      const batchSelAllBtn = h('button', 'dlb-btn is-sm', '全选当前');
+      batchSelAllBtn.type = 'button';
+      const batchMoveBtn = h('button', 'dlb-btn is-sm is-primary', '加入分组…');
+      batchMoveBtn.type = 'button';
+      const batchExitBtn = h('button', 'dlb-btn is-sm', '完成');
+      batchExitBtn.type = 'button';
+
+      batchSelAllBtn.addEventListener('click', () => {
+        const allVisibleSelected = currentVisibleList.length > 0 && currentVisibleList.every((t) => TSTATE.selectedThemes.has(t));
+        if (allVisibleSelected) {
+          currentVisibleList.forEach((t) => TSTATE.selectedThemes.delete(t));
+        } else {
+          currentVisibleList.forEach((t) => TSTATE.selectedThemes.add(t));
+        }
+        syncBatchSelectionInPlace();
+      });
+      batchMoveBtn.addEventListener('click', () => {
+        if (!TSTATE.selectedThemes.size) return;
+        openThemeGroupAssignPopup(Array.from(TSTATE.selectedThemes));
+      });
+      batchExitBtn.addEventListener('click', () => {
+        TSTATE.batchMode = false;
+        TSTATE.selectedThemes.clear();
+        renderThemesPage(true);
+      });
+      batchActsEl.append(batchSelAllBtn, batchMoveBtn, batchExitBtn);
+      batchBar.append(batchInfoEl, batchActsEl);
+
+      paneThemes.append(themesTop, themesCtrlRow, themesGroupRow, themesList, batchBar);
+
+      function updateBatchBarUI() {
+        batchBar.classList.toggle('is-hidden', !TSTATE.batchMode);
+        if (!TSTATE.batchMode) return;
+        syncBatchBarOpaqueBg();
+        const cnt = TSTATE.selectedThemes.size;
+        const allVisibleSelected = currentVisibleList.length > 0 && currentVisibleList.every((t) => TSTATE.selectedThemes.has(t));
+        batchInfoEl.textContent = `已选 ${cnt} 项`;
+        batchSelAllBtn.textContent = allVisibleSelected ? '取消全选' : '全选当前';
+        batchMoveBtn.disabled = cnt === 0;
+      }
+
+      // 原地更新选中状态，不销毁重建列表 DOM，彻底消除滚动跳动
+      function syncBatchSelectionInPlace() {
+        const cards = themesList.querySelectorAll('.usb-theme-card[data-theme-name]');
+        cards.forEach((card) => {
+          const tn = card.getAttribute('data-theme-name');
+          const sel = TSTATE.selectedThemes.has(tn);
+          card.classList.toggle('is-batch-selected', sel);
+        });
+        updateBatchBarUI();
+      }
 
       function getThemeBoundScriptCount(themeName) {
         const tb = HOST_TH.themeBindings;
@@ -1331,7 +1805,7 @@ ${drawerSelector} .usb-th-panel-foot-r {
       }
 
       // =========================================================================
-      // 分组赋值（支持单套 & 批量）—— 修复 HOST_TH.themeGroupsData 引用回写
+      // 分组赋值（支持单套 & 批量）
       // =========================================================================
       function openThemeGroupAssignPopup(themeNamesInput) {
         const targets = Array.isArray(themeNamesInput)
@@ -1415,7 +1889,7 @@ ${drawerSelector} .usb-th-panel-foot-r {
       }
 
       // =========================================================================
-      // 管理美化虚拟分组（修复新建 & 删除不生效的引用脱节 Bug）
+      // 管理美化虚拟分组
       // =========================================================================
       function openThemeGroupsManagerPopup() {
         const renderMgr = () => {
@@ -1439,7 +1913,6 @@ ${drawerSelector} .usb-th-panel-foot-r {
             const nextGd = normalizeThemeGroupsData(HOST_TH.themeGroupsData);
             if (nextGd.groups.includes(name)) { toast('该分组已存在', 'warning'); return; }
             nextGd.groups.push(name);
-            // 关键修复：先写回宿主 STATE.themeGroupsData 再持久化
             HOST_TH.themeGroupsData = nextGd;
             await persistThemeGroupsData();
             renderThemesPage(true);
@@ -1467,7 +1940,6 @@ ${drawerSelector} .usb-th-panel-foot-r {
                   if (v === gName) delete nextGd.map[k];
                 }
                 if (TSTATE.themeGroupFilter === gName) TSTATE.themeGroupFilter = 'ALL';
-                // 关键修复：先写回宿主 STATE.themeGroupsData 再持久化
                 HOST_TH.themeGroupsData = nextGd;
                 await persistThemeGroupsData();
                 renderThemesPage(true);
@@ -1669,7 +2141,7 @@ ${drawerSelector} .usb-th-panel-foot-r {
       }
 
       // =========================================================================
-      // 展开式主题编辑器面板（CSS 编辑 + 全屏展开 + 酒馆原生变量同步）
+      // 展开式主题编辑器面板（CSS 编辑 + 全屏展开 + 自定义取色器 + 原生变量同步）
       // =========================================================================
       function buildThemeEditorPanel(themeName) {
         const panel = h('div', 'usb-th-panel');
@@ -1761,51 +2233,42 @@ ${drawerSelector} .usb-th-panel-foot-r {
           cssMetaRow.append(cssCountEl, fsBtn);
           cssWrap.append(cssTa, cssMetaRow);
 
-          // --- 酒馆原生变量编辑区 ---
+          // --- 酒馆原生变量编辑区（自定义美化取色弹窗，支持滑块、透明度、Hex/RGB 输入） ---
           const varsWrap = h('div');
           varsWrap.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
 
-          varsWrap.append(h('div', 'usb-th-vars-sec-title', '文字与界面颜色（保留透明度）'));
+          varsWrap.append(h('div', 'usb-th-vars-sec-title', '文字与界面颜色（点击打开调色器）'));
           const colorGrid = h('div', 'usb-th-color-grid');
           NATIVE_COLOR_FIELDS.forEach((f) => {
-            const item = h('div', 'usb-th-color-item');
-            const head = h('div', 'usb-th-color-head');
-            head.append(h('span', 'usb-th-color-label', f.label));
+            const btn = h('button', 'usb-th-color-btn');
+            btn.type = 'button';
+            const info = h('div', 'usb-th-color-info');
+            const lblEl = h('span', 'usb-th-color-label', f.label);
+            const codeEl = h('span', 'usb-th-color-code');
+            info.append(lblEl, codeEl);
 
-            const parsed = parseRgbaLocal(draft[f.key]) || { r: 220, g: 220, b: 220, a: 1 };
-            let curHex = rgbToHexLocal(parsed.r, parsed.g, parsed.b);
-            let curAlpha = parsed.a;
+            const swWrap = h('span', 'usb-th-swatch-wrap');
+            const swFill = h('span', 'usb-th-swatch-fill');
+            swWrap.append(swFill);
 
-            const pick = h('input', 'usb-th-color-pick');
-            pick.type = 'color';
-            pick.value = curHex;
-
-            const alphaRow = h('div', 'usb-th-color-alpha-row');
-            const alphaIn = h('input', 'usb-th-color-alpha');
-            alphaIn.type = 'range';
-            alphaIn.min = '0';
-            alphaIn.max = '100';
-            alphaIn.step = '1';
-            alphaIn.value = String(Math.round(curAlpha * 100));
-            const alphaVal = h('span', 'usb-th-color-alpha-val', `${Math.round(curAlpha * 100)}%`);
-
-            const commitColor = () => {
-              draft[f.key] = formatRgbaString(curHex, curAlpha);
-              alphaVal.textContent = `${Math.round(curAlpha * 100)}%`;
+            const refreshSwatch = () => {
+              const p = parseRgbaLocal(draft[f.key]) || { r: 220, g: 220, b: 220, a: 1 };
+              const hex = rgbToHexLocal(p.r, p.g, p.b);
+              const pct = Math.round(p.a * 100);
+              swFill.style.background = formatRgbaFromParts(p.r, p.g, p.b, p.a);
+              codeEl.textContent = pct < 100 ? `${hex} · ${pct}%` : hex;
             };
-            pick.addEventListener('input', () => {
-              curHex = pick.value.toUpperCase();
-              commitColor();
-            });
-            alphaIn.addEventListener('input', () => {
-              curAlpha = Number(alphaIn.value) / 100;
-              commitColor();
+            refreshSwatch();
+
+            btn.addEventListener('click', () => {
+              openStyledColorPickerModal(f.label, draft[f.key] || 'rgba(34, 33, 30, 1)', (newRgba) => {
+                draft[f.key] = newRgba;
+                refreshSwatch();
+              });
             });
 
-            head.append(pick);
-            alphaRow.append(alphaIn, alphaVal);
-            item.append(head, alphaRow);
-            colorGrid.append(item);
+            btn.append(info, swWrap);
+            colorGrid.append(btn);
           });
           varsWrap.append(colorGrid);
 
@@ -1851,7 +2314,7 @@ ${drawerSelector} .usb-th-panel-foot-r {
           });
           syncSubTabView();
 
-          // --- 底部保存 / 还原按钮 ---
+          // --- 底部保存 / 重新读取按钮 ---
           const foot = h('div', 'usb-th-panel-foot');
           const resetBtn = h('button', 'dlb-btn is-sm', '重新读取');
           resetBtn.type = 'button';
@@ -1912,7 +2375,6 @@ ${drawerSelector} .usb-th-panel-foot-r {
         const gd = normalizeThemeGroupsData(HOST_TH.themeGroupsData);
         HOST_TH.themeGroupsData = gd;
 
-        // 清理已不存在的选中项
         const installedSet = new Set(installed);
         for (const tn of Array.from(TSTATE.selectedThemes)) {
           if (!installedSet.has(tn)) TSTATE.selectedThemes.delete(tn);
@@ -1928,7 +2390,6 @@ ${drawerSelector} .usb-th-panel-foot-r {
           TSTATE.themeSearchFilter,
           TSTATE.sortMode,
           TSTATE.batchMode ? 'B1' : 'B0',
-          TSTATE.selectedThemes.size,
           TSTATE.expandedTheme,
           gd.groups.length,
           Object.keys(gd.map).length,
@@ -1938,7 +2399,10 @@ ${drawerSelector} .usb-th-panel-foot-r {
         sortSelect.value = TSTATE.sortMode;
         batchToggleBtn.classList.toggle('is-active', TSTATE.batchMode);
 
-        if (!force && themesList.childNodes.length > 0 && lastThemesSig === thSig) return;
+        if (!force && themesList.childNodes.length > 0 && lastThemesSig === thSig) {
+          updateBatchBarUI();
+          return;
+        }
         lastThemesSig = thSig;
 
         const ungroupedCount = installed.filter((t) => !gd.map[t]).length;
@@ -1988,7 +2452,6 @@ ${drawerSelector} .usb-th-panel-foot-r {
           list = list.filter((t) => t.toLowerCase().includes(q) || String(gd.map[t] || '').toLowerCase().includes(q));
         }
 
-        // 多种排序支持
         if (TSTATE.sortMode === 'name_asc') {
           list.sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true, sensitivity: 'base' }));
         } else if (TSTATE.sortMode === 'name_desc') {
@@ -2005,47 +2468,8 @@ ${drawerSelector} .usb-th-panel-foot-r {
           });
         }
 
-        // 渲染批量操作栏
-        if (TSTATE.batchMode) {
-          batchBar.style.display = 'flex';
-          batchBar.textContent = '';
-          const selectedCount = TSTATE.selectedThemes.size;
-          const allVisibleSelected = list.length > 0 && list.every((t) => TSTATE.selectedThemes.has(t));
-
-          const infoEl = h('div', 'usb-th-batch-info', `已选 ${selectedCount} 项`);
-          const actsEl = h('div', 'usb-th-batch-acts');
-
-          const selAllBtn = h('button', 'dlb-btn is-sm', allVisibleSelected ? '取消全选' : '全选当前');
-          selAllBtn.type = 'button';
-          selAllBtn.addEventListener('click', () => {
-            if (allVisibleSelected) {
-              list.forEach((t) => TSTATE.selectedThemes.delete(t));
-            } else {
-              list.forEach((t) => TSTATE.selectedThemes.add(t));
-            }
-            renderThemesPage(true);
-          });
-
-          const moveBtn = h('button', 'dlb-btn is-sm is-primary', '加入分组…');
-          moveBtn.type = 'button';
-          moveBtn.disabled = selectedCount === 0;
-          moveBtn.addEventListener('click', () => {
-            openThemeGroupAssignPopup(Array.from(TSTATE.selectedThemes));
-          });
-
-          const exitBtn = h('button', 'dlb-btn is-sm', '完成');
-          exitBtn.type = 'button';
-          exitBtn.addEventListener('click', () => {
-            TSTATE.batchMode = false;
-            TSTATE.selectedThemes.clear();
-            renderThemesPage(true);
-          });
-
-          actsEl.append(selAllBtn, moveBtn, exitBtn);
-          batchBar.append(infoEl, actsEl);
-        } else {
-          batchBar.style.display = 'none';
-        }
+        currentVisibleList = list;
+        updateBatchBarUI();
 
         themesList.textContent = '';
         if (!list.length) {
@@ -2063,18 +2487,12 @@ ${drawerSelector} .usb-th-panel-foot-r {
 
           const li = h('li', 'usb-theme-item' + (isExpanded ? ' is-expanded' : ''));
           const card = h('div', 'usb-theme-card' + (isCur ? ' is-current' : '') + (isSelected ? ' is-batch-selected' : ''));
+          card.setAttribute('data-theme-name', tName);
 
           if (TSTATE.batchMode) {
-            const chk = h('input', 'usb-th-chk');
-            chk.type = 'checkbox';
-            chk.checked = isSelected;
-            chk.addEventListener('click', (e) => e.stopPropagation());
-            chk.addEventListener('change', () => {
-              if (chk.checked) TSTATE.selectedThemes.add(tName);
-              else TSTATE.selectedThemes.delete(tName);
-              renderThemesPage(true);
-            });
-            card.append(chk);
+            const chkBox = h('span', 'usb-th-chk-box');
+            chkBox.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+            card.append(chkBox);
           }
 
           const meta = h('div', 'usb-theme-meta');
@@ -2124,9 +2542,15 @@ ${drawerSelector} .usb-th-panel-foot-r {
 
           card.addEventListener('click', () => {
             if (TSTATE.batchMode) {
-              if (TSTATE.selectedThemes.has(tName)) TSTATE.selectedThemes.delete(tName);
-              else TSTATE.selectedThemes.add(tName);
-              renderThemesPage(true);
+              // 原地切换选中状态，不重建列表 DOM，彻底避免滚动跳动
+              if (TSTATE.selectedThemes.has(tName)) {
+                TSTATE.selectedThemes.delete(tName);
+                card.classList.remove('is-batch-selected');
+              } else {
+                TSTATE.selectedThemes.add(tName);
+                card.classList.add('is-batch-selected');
+              }
+              updateBatchBarUI();
             } else {
               TSTATE.expandedTheme = isExpanded ? '' : tName;
               renderThemesPage(true);
@@ -2166,12 +2590,16 @@ ${drawerSelector} .usb-th-panel-foot-r {
         onThemeChanged() {
           TSTATE.themeCacheLoaded = false;
           lastThemesSig = '';
-          if (activeFsOverlay) applyOpaqueThemeToFs(activeFsOverlay, TSTATE.fsBackdrop);
+          if (activeFsOverlay) applyOpaqueVarsToEl(activeFsOverlay, true);
+          if (activeColorModal) applyOpaqueVarsToEl(activeColorModal, false);
+          syncBatchBarOpaqueBg();
           renderThemesPage(true);
         },
         onThemeStateChanged() {
           lastThemesSig = '';
-          if (activeFsOverlay) applyOpaqueThemeToFs(activeFsOverlay, TSTATE.fsBackdrop);
+          if (activeFsOverlay) applyOpaqueVarsToEl(activeFsOverlay, true);
+          if (activeColorModal) applyOpaqueVarsToEl(activeColorModal, false);
+          syncBatchBarOpaqueBg();
           if (isTabActive('themes')) renderThemesPage(true);
         },
         onThemeBindingsChanged() {
@@ -2180,6 +2608,7 @@ ${drawerSelector} .usb-th-panel-foot-r {
         },
         dispose() {
           closeCssFullscreenEditor();
+          closeStyledColorPickerModal();
           if (typeof registerStripPopover === 'function') {
             registerStripPopover('themeGroups', null, null);
           }
